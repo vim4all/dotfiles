@@ -22,7 +22,7 @@ done
 if [ "$DEPS" = 1 ]; then
   sudo apt install -y stow git direnv i3 rofi dunst feh picom flameshot xss-lock i3lock \
     network-manager-gnome pulseaudio-utils dex xbacklight autorandr rclone \
-    tmux fzf fd-find bat ripgrep zoxide vifm xclip python3 \
+    tmux fzf fd-find bat ripgrep vifm xclip python3 \
     bear   # bear: compile_commands.json for Makefile projects (clangd)
   if ! command -v kitty >/dev/null; then
     curl -L https://sw.kovidgoyal.net/kitty/installer.sh | sh /dev/stdin launch=n
@@ -38,6 +38,14 @@ if [ "$DEPS" = 1 ]; then
     mkdir -p ~/.local/bin
     curl -fsSL "https://github.com/gitleaks/gitleaks/releases/download/v$v/gitleaks_${v}_linux_x64.tar.gz" \
       | tar xz -C ~/.local/bin gitleaks
+  fi
+  if [ ! -x ~/.local/bin/zoxide ]; then   # 22.04's apt has 0.4.3 (no --exclude, VimCommander's :z failed)
+    v=$(curl -fsSL https://api.github.com/repos/ajeetdsouza/zoxide/releases/latest | sed -n 's/.*"tag_name": "v\(.*\)".*/\1/p')
+    d=$(mktemp -d)
+    curl -fsSL "https://github.com/ajeetdsouza/zoxide/releases/download/v$v/zoxide-$v-x86_64-unknown-linux-musl.tar.gz" \
+      | tar xz -C "$d" && install -m755 "$d/zoxide" ~/.local/bin/zoxide &&
+      install -Dm644 "$d/completions/zoxide.bash" ~/.local/share/bash-completion/completions/zoxide
+    rm -rf "$d"
   fi
   [ -d ~/.tmux/plugins/tpm ] || git clone https://github.com/tmux-plugins/tpm ~/.tmux/plugins/tpm
 fi
