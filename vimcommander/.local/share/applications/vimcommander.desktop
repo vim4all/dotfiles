@@ -2,7 +2,8 @@
 Type=Application
 Name=VimCommander
 Comment=Vim-style two-pane file manager
-Exec=vimcommander
+# Full path: the VNC session's PATH may lack ~/.local/bin
+Exec=sh -c "exec \\"\\$HOME/.local/bin/vimcommander\\" \\"\\$@\\"" vimcommander %F
 Icon=system-file-manager
 Terminal=false
 Categories=Utility;FileManager;

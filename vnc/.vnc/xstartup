@@ -2,4 +2,6 @@
 unset SESSION_MANAGER
 unset DBUS_SESSION_BUS_ADDRESS
 unset I3SOCK
+# Not a login: ~/.profile isn't read, so load PATH (~/.local/bin …) here
+[ -r "$HOME/.config/shell/env.sh" ] && . "$HOME/.config/shell/env.sh"
 exec dbus-run-session -- i3
