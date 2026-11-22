@@ -10,6 +10,9 @@
 [core]
 	# delta if installed (./install.sh --deps), plain less otherwise
 	pager = command -v delta >/dev/null && delta || less -FRX
+	# cache which folders have no new files: faster `git status` (and the
+	# prompt, lazygit) in big trees like the Yocto layers
+	untrackedCache = true
 [interactive]
 	diffFilter = command -v delta >/dev/null && delta --color-only || cat
 [delta]
