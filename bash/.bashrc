@@ -47,8 +47,14 @@
 #    lesspipe    — makes 'less' handle binary/compressed files gracefully
 #
 #  PATH  (in order of precedence)
-#    ~/.local/bin · ~/.npm-global/bin · ~/.local/stm32cube/bin · system
+#    ~/.local/bin · ~/bin · ~/.npm-global/bin · ~/.opencode/bin ·
+#    ~/.local/stm32cube/bin · system   (~/.config/shell/env.sh)
 # ══════════════════════════════════════════════════════════════════════════════
+
+# ── PATH + environment ─────────────────────────────────────────────────────────
+# Above the interactive check, so `ssh host cmd` gets it too (POSIX, shared
+# with ~/.profile; re-sourcing never duplicates PATH entries)
+[ -r "$HOME/.config/shell/env.sh" ] && . "$HOME/.config/shell/env.sh"
 
 # If not running interactively, don't do anything
 case $- in
@@ -67,6 +73,7 @@ HISTCONTROL=ignoreboth:erasedups  # no duplicates; a leading space keeps a comma
 HISTSIZE=100000
 HISTFILESIZE=200000
 HISTTIMEFORMAT="%F %T  "           # timestamp each history entry
+HISTIGNORE='ls:ll:la:l:cd:pwd:clear:cls:exit'   # trivial commands stay out of history
 
 # ── Readline ───────────────────────────────────────────────────────────────────
 # Up/down arrows do partial-string history search — type 'git' then press up
@@ -111,14 +118,25 @@ __build_ps1() {
     local red='\[\033[38;2;243;139;168m\]'
     local dim='\[\033[2m\]'
 
-    local git_part=""
-    local branch
-    branch=$(git branch 2>/dev/null | grep '^\*' | sed 's/\* //')
-    if [ -n "$branch" ]; then
-        local dirty=""
-        git status --porcelain 2>/dev/null | grep -q . && dirty="${dim} ●${reset}"
-        git_part=" ${yellow} ${branch}${reset}${dirty}"
+    # One git call for branch + dirty state. Detached HEAD (normal in Yocto
+    # layers) shows the short hash. Huge repo: `git config prompt.dirty false`
+    # skips the dirty check there (branch only, no status scan).
+    local git_part="" branch="" dirty="" line
+    if [ "$(git config --get prompt.dirty 2>/dev/null)" = false ]; then
+        branch=$(git symbolic-ref --short -q HEAD 2>/dev/null || git rev-parse --short HEAD 2>/dev/null)
+    else
+        local oid="" head=""
+        while IFS= read -r line; do
+            case $line in
+                '# branch.oid '*)  oid=${line#\# branch.oid } ;;
+                '# branch.head '*) head=${line#\# branch.head } ;;
+                '#'*) ;;
+                *) dirty="${dim} ●${reset}"; break ;;
+            esac
+        done < <(git status --porcelain=v2 --branch 2>/dev/null)
+        if [ "$head" = "(detached)" ]; then branch=${oid:0:7}; else branch=$head; fi
     fi
+    [ -n "$branch" ] && git_part=" ${yellow} ${branch}${reset}${dirty}"
 
     local venv_part=""
     [ -n "$VIRTUAL_ENV" ] && venv_part=" ${dim}($(basename "$VIRTUAL_ENV"))${reset}"
@@ -186,17 +204,18 @@ fi
 eval "$(zoxide init bash)"
 
 # ── fzf ───────────────────────────────────────────────────────────────────────
-command -v bat >/dev/null || alias bat='batcat'
-command -v fd  >/dev/null || alias fd='fdfind'
+# Ubuntu ships fd/bat as fdfind/batcat; macOS (brew) under their real names
+__fd=fd;  command -v fd  >/dev/null || { __fd=fdfind;  alias fd='fdfind'; }
+__bat=bat; command -v bat >/dev/null || { __bat=batcat; alias bat='batcat'; }
 if command -v fzf >/dev/null; then
-  export FZF_DEFAULT_COMMAND='fdfind --type f --hidden --follow --exclude .git'
+  export FZF_DEFAULT_COMMAND="$__fd --type f --hidden --follow --exclude .git"
   export FZF_CTRL_T_COMMAND="$FZF_DEFAULT_COMMAND"
-  export FZF_ALT_C_COMMAND='fdfind --type d --hidden --follow --exclude .git'
+  export FZF_ALT_C_COMMAND="$__fd --type d --hidden --follow --exclude .git"
   # Catppuccin Mocha
   export FZF_DEFAULT_OPTS='--height 40% --layout=reverse --border
     --color=bg+:#313244,spinner:#f5e0dc,hl:#f38ba8,fg:#cdd6f4,header:#f38ba8
     --color=info:#cba6f7,pointer:#f5e0dc,marker:#f5e0dc,fg+:#cdd6f4,prompt:#cba6f7,hl+:#f38ba8'
-  export FZF_CTRL_T_OPTS="--preview 'batcat --color=always --style=numbers --line-range :200 {} 2>/dev/null'"
+  export FZF_CTRL_T_OPTS="--preview '$__bat --color=always --style=numbers --line-range :200 {} 2>/dev/null'"
   export FZF_ALT_C_OPTS="--preview 'ls -1F --color=always {} | head -50'"
   for f in /usr/share/doc/fzf/examples/key-bindings.bash \
            /usr/share/bash-completion/completions/fzf; do
@@ -225,9 +244,6 @@ alias dev-lite="bash $HOME/.config/tmux_workspaces/dev_lite.sh"
 alias vnc-start='vncserver :1 -FrameRate 30'
 alias claude-notes='claude --add-dir ~/Documents/RemoteKnowledgeBase'   # Claude with Obsidian vault access
 
-# ── PATH ───────────────────────────────────────────────────────────────────────
-export PATH="$HOME/.local/bin:$HOME/.npm-global/bin:$HOME/.local/stm32cube/bin:$PATH"
-
 # kitty: remote hosts don't know TERM=xterm-kitty — use a generic one over ssh
 [ "$TERM" = "xterm-kitty" ] && alias ssh='TERM=xterm-256color ssh'
 
@@ -240,6 +256,3 @@ if [ -n "$SSH_CONNECTION" ] && [ -z "$TMUX" ] && [ -z "$DEV_NO_PICKER" ] && [ "$
    command -v fzf >/dev/null && command -v tmux >/dev/null; then
   bash ~/.config/i3/scripts/dev-picker.sh --tty
 fi
-
-# opencode (its installer appends to ~/.bashrc; kept here, home-independent)
-[ -d "$HOME/.opencode/bin" ] && PATH="$HOME/.opencode/bin:$PATH"

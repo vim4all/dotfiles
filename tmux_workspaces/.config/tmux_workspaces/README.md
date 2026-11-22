@@ -4,12 +4,7 @@ Personal tmux session launcher with a built-in Pomodoro timer.
 
 ## Setup
 
-Run once to install shell aliases:
-
-```bash
-bash ~/.config/tmux_workspaces/init_aliases.sh
-source ~/.bashrc
-```
+The `dev-*` aliases are defined in `~/.bashrc` (dotfiles `bash` package) — nothing to install.
 
 ## Usage
 
