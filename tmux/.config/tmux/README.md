@@ -83,7 +83,7 @@ which belongs to the window manager (i3 / GlazeWM / AeroSpace). Full rules: the 
 | `y` | Copy selection |
 | `H` / `L` | Start / end of line |
 
-Clipboard is piped to `clip.exe` for WSL2 system clipboard integration.
+Copies go through `~/.local/bin/clip` (dotfiles `clip` package): clipboard and primary selection on every X display. Middle click pastes the last mouse selection.
 
 ## Plugins
 

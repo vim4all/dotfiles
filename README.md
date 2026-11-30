@@ -335,6 +335,20 @@ are on `PATH` (also for Claude in the dev-lite pane); `cd` out and they're gone.
 environment per IDF commit (`~/.cache/direnv-esp-idf/`), so after that it's instant. New project:
 `echo 'use esp_idf' > .envrc && direnv allow`. `.envrc` is in the global git ignore.
 
+### Copy and paste (same everywhere)
+
+| Do | kitty · gnome-terminal (VNC) · tmux · nvim · VimCommander |
+|---|---|
+| select with the mouse | copies (tmux, kitty) — `Ctrl+Shift+C` works too |
+| `y` | copies (tmux copy mode, nvim, VimCommander) |
+| `Ctrl+Shift+V` / `p` | pastes the clipboard |
+| middle click | pastes the last selection |
+| `cmd \| clip` · `clip -o` | copy from / paste into the shell |
+
+Every copy from tmux, nvim and the shell goes through `~/.local/bin/clip`, which
+puts it on both the desk (`:0`) and the VNC (`:1`) clipboard; pastes read the
+screen of the tmux client you are typing in.
+
 ### kitty
 
 | Key | Action |
@@ -529,6 +543,7 @@ repo inside WSL, because of the symlinks). kitty reads `linux.conf` or `macos.co
 | `vnc` | `.vnc/xstartup`, `.config/systemd/user/vncserver@.service` | TigerVNC session (i3) and a user unit to start it at boot: `systemctl --user enable --now vncserver@:1` + `loginctl enable-linger` |
 | `ssh` | `.ssh/config` | generic defaults (connection reuse, keepalive); includes `~/.ssh/config.local` |
 | `maint` | `.local/bin/pc-cleanup`, `pc-cleanup.timer` | monthly cleanup of unused Docker data, with a notification; `systemctl --user enable --now pc-cleanup.timer` |
+| `clip` | `.local/bin/clip` | one clipboard for both X displays (desk and VNC); used by tmux, nvim, the shell |
 | `keys` | `.local/bin/keys`, `keys-log` | key cheat sheet (`Alt+/`, `Ctrl+a /`) and usage counting (`keys stats`) |
 | `nvim` | `.config/nvim/` | submodule → Neovim_lua_config |
 

@@ -58,7 +58,7 @@
   "smartcase": true,
   "hlsearch": true,
   "wrapscan": true,
-  "clipboard": "",
+  "clipboard": "unnamedplus",
   "langmap": "cyrillic",
   "vterm": {
     "shell": "",
