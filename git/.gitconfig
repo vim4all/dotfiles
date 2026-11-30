@@ -37,15 +37,3 @@
 	colorMoved = default
 [branch]
 	sort = -committerdate
-[alias]
-	st = status -sb
-	co = checkout
-	sw = switch
-	lg = log --graph --pretty=format:'%C(yellow)%h%C(reset) %s %C(dim)— %an, %ar%C(reset)%C(auto)%d'
-	last = log -1 --stat
-	amend = commit --amend --no-edit
-	undo = reset --soft HEAD~1     # uncommit, keep the changes staged
-	unstage = restore --staged
-	wip = !git add -A && git commit -m wip --no-verify
-	ds = -c delta.side-by-side=true diff   # side-by-side diff
-	recent = branch --sort=-committerdate --format='%(committerdate:relative)%09%(refname:short)'

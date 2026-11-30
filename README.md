@@ -140,6 +140,7 @@ and tmux stays off it. The same rules apply on Windows (GlazeWM) and macOS (Aero
 |---|---|
 | `Alt+Enter` | terminal (kitty; gnome-terminal on VNC `:1` or if kitty fails) |
 | `Alt+D` / `Alt+Tab` | app launcher / window switcher (rofi) |
+| `Alt+Shift+V` | clipboard history (greenclip): pick an earlier copy, it becomes the clipboard |
 | `Alt+P` / `Alt+Shift+P` | [project picker](#project-picker) → **dev-lite** / full layout |
 | `Alt+O` | Obsidian overlay, show / hide |
 | `Alt+N` | quick capture → `99_Input/Inbox.md` |
@@ -409,14 +410,7 @@ out of history.
 
 ### git
 
-| Alias | Does |
-|---|---|
-| `git st` · `git lg` · `git last` | short status · graph log · last commit with files |
-| `git amend` · `git undo` · `git unstage F` | add to last commit · uncommit (keep changes) · unstage |
-| `git wip` | commit everything as `wip` |
-| `git ds` · `git recent` | side-by-side diff · branches by last commit |
-
-Diffs go through [delta](https://github.com/dandavison/delta) when installed (`n` / `N`
+No aliases: git is used through lazygit (`Ctrl+a g`) and Claude. Diffs go through [delta](https://github.com/dandavison/delta) when installed (`n` / `N`
 jump between files), plain `less` otherwise. `pull` rebases with autostash, `push` goes
 to the same-named branch, conflicts show the base (`diff3`) and `rerere` remembers
 resolutions.
@@ -543,7 +537,7 @@ repo inside WSL, because of the symlinks). kitty reads `linux.conf` or `macos.co
 | `vnc` | `.vnc/xstartup`, `.config/systemd/user/vncserver@.service` | TigerVNC session (i3) and a user unit to start it at boot: `systemctl --user enable --now vncserver@:1` + `loginctl enable-linger` |
 | `ssh` | `.ssh/config` | generic defaults (connection reuse, keepalive); includes `~/.ssh/config.local` |
 | `maint` | `.local/bin/pc-cleanup`, `pc-cleanup.timer` | monthly cleanup of unused Docker data, with a notification; `systemctl --user enable --now pc-cleanup.timer` |
-| `clip` | `.local/bin/clip` | one clipboard for both X displays (desk and VNC); used by tmux, nvim, the shell |
+| `clip` | `.local/bin/clip`, `.config/greenclip.toml` | one clipboard for both X displays (desk and VNC), used by tmux, nvim, the shell; clipboard history settings (daemon on the desk only) |
 | `keys` | `.local/bin/keys`, `keys-log` | key cheat sheet (`Alt+/`, `Ctrl+a /`) and usage counting (`keys stats`) |
 | `nvim` | `.config/nvim/` | submodule → Neovim_lua_config |
 
