@@ -71,6 +71,8 @@ exec_always --no-startup-id feh --bg-scale ~/Pictures/duesenberg.jpg
 # Chat apps start at login and land on 5: chat (not in the VNC session on :1)
 exec --no-startup-id sh -c '[ "$DISPLAY" = ":1" ] || telegram-desktop -startintray'
 exec --no-startup-id sh -c '[ "$DISPLAY" = ":1" ] || discord --start-minimized'
+# Clipboard history (greenclip); desk only, its history file isn't shared-safe
+exec --no-startup-id sh -c '[ "$DISPLAY" = ":1" ] || greenclip daemon'
 # Reopen the terminals of tmux sessions on their workspaces after a reboot,
 # then keep recording the layout every minute (scripts/sessions.py)
 exec --no-startup-id sh -c '[ "$DISPLAY" = ":1" ] || ~/.config/i3/scripts/sessions.py run'
@@ -138,6 +140,8 @@ bindsym $mod+Shift+q kill
 bindsym $mod+d       exec --no-startup-id rofi -show drun
 #: Window switcher (rofi)
 bindsym $mod+Tab     exec --no-startup-id rofi -show window
+#: Clipboard history (rofi)
+bindsym $mod+Shift+v exec --no-startup-id rofi -modi "clipboard:greenclip print" -show clipboard -run-command '{cmd}'
 
 # Project picker → tmux dev workspace (dev-lite default / dev-claude full layout)
 # Running sessions are listed first; Ctrl+r in the picker = claude --continue

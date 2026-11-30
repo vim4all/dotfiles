@@ -47,6 +47,11 @@ if [ "$DEPS" = 1 ]; then
       install -Dm644 "$d/completions/zoxide.bash" ~/.local/share/bash-completion/completions/zoxide
     rm -rf "$d"
   fi
+  if [ ! -x ~/.local/bin/greenclip ]; then   # clipboard history (Alt+Shift+V); not in apt
+    mkdir -p ~/.local/bin
+    curl -fsSL -o ~/.local/bin/greenclip https://github.com/erebe/greenclip/releases/latest/download/greenclip &&
+      chmod 755 ~/.local/bin/greenclip
+  fi
   [ -d ~/.tmux/plugins/tpm ] || git clone https://github.com/tmux-plugins/tpm ~/.tmux/plugins/tpm
 fi
 

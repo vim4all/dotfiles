@@ -1,0 +1,16 @@
+# Clipboard history (greenclip), menu on Alt+Shift+V (rofi). The daemon runs
+# on the desk (:0) only: two daemons would overwrite each other's history file.
+# tmux / nvim / shell copies reach :0 anyway through ~/.local/bin/clip.
+[greenclip]
+  history_file = "~/.cache/greenclip.history"
+  max_history_length = 200
+  max_selection_size_bytes = 0
+  trim_space_from_selection = true
+  # mouse selections (PRIMARY) are not history; only real copies
+  use_primary_selection_as_input = false
+  # copied images (flameshot) are kept too, for pasting into Claude
+  enable_image_support = true
+  image_cache_directory = "~/.cache/greenclip"
+  # window classes whose copies are never stored, e.g. a password manager
+  blacklisted_applications = []
+  static_history = []
