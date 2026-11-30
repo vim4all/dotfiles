@@ -17,6 +17,7 @@ See [Three platforms](#three-platforms).
 - [Quick start](#quick-start)
 - [Screenshots](#screenshots)
 - [How it fits together](#how-it-fits-together)
+- [Workflows](#workflows): [start the day](#start-the-day) · [programming session](#a-programming-session) · [firmware](#firmware-build-flash-watch) · [several projects](#several-projects-at-once) · [reading code](#reading-code-without-claude) · [notes](#notes-and-ideas) · [away from the desk](#away-from-the-desk) · [end of day](#end-of-the-day) · [changing these dotfiles](#changing-these-dotfiles) · [when something is off](#when-something-is-off)
 - [Cheat sheet](#cheat-sheet): [key rules](#key-rules) · [i3](#i3--alt) · [project picker](#project-picker) · [tmux](#tmux--ctrl-and-prefix-ctrla) · [dev workspaces](#dev-workspaces) · [key cheat sheet](#key-cheat-sheet) · [Claude](#claude-code) · [kitty](#kitty) · [VimCommander](#vimcommander) · [Obsidian](#obsidian) · [bash](#bash) · [git](#git) · [ssh](#ssh) · [nvim](#nvim--leader-space)
 - [Managing the dotfiles](#managing-the-dotfiles): [nvim submodule](#nvim-submodule) · [three platforms](#three-platforms)
 - [Packages](#packages)
@@ -105,6 +106,126 @@ flowchart LR
 and a shell below. Git in a popup (`Ctrl+a g`), files in a popup (`Ctrl+a o`, `Ctrl+a e`) or in
 VimCommander (`Ctrl+a v`). Ideas go to Obsidian with `Alt+N`. After a reboot,
 tmux restores every session and Claude continues its last conversation.
+Step by step: [Workflows](#workflows).
+
+---
+
+## Workflows
+
+Step-by-step versions of the things done every day. The [cheat sheet](#cheat-sheet)
+has every key; this section is about *when* to use which.
+
+### Start the day
+
+1. **Log in.** Nothing else to start: i3 reopens a terminal for every tmux session that was on
+   screen, on the same workspace, and tmux has restored the sessions (Claude panes come back with
+   `claude --continue`). Telegram and Discord open on `5: chat`.
+2. **Glance at the i3 bar** (top left): `⚠ name` = a Claude session waits for an answer,
+   `✓ name` = one finished. Click to jump there.
+3. **Pull other machines' changes** to these dotfiles when you worked elsewhere: `cd ~/dotfiles && ./sync.sh`.
+
+### A programming session
+
+The default is **dev-lite**: Claude on top (~75 %), a shell below. Use the full layout
+(`Alt+Shift+P`) only when you want to edit in nvim yourself or need the repl/openocd windows.
+
+| # | Step | Keys |
+|---|---|---|
+| 1 | Open the project: running sessions are on top, then `~/wrk_dir/<group>/`, then recent folders | `Alt+P`, type, `Enter` (`Ctrl+R` = resume Claude's last conversation) |
+| 2 | Tell Claude the task in the top pane | type in the Claude pane |
+| 3 | Do something else while it works: a desktop notification + `⚠` in the i3 bar when it needs an answer, `✓` when it's done | `Alt+1` / `Alt+2` … |
+| 4 | Build / test / flash in the shell pane — output stays visible, and Claude can read it | `Ctrl+a r`, pick `run_*.sh`; `Ctrl+a r` `Enter` reruns the last one |
+| 5 | Feed an error back: select it with the mouse (that copies), click the Claude pane, paste — or just tell Claude to read the shell pane | select · `Ctrl+Shift+V` |
+| 6 | Review and commit: stage hunks, write the message, push | `Ctrl+a g` (lazygit popup) |
+| 7 | Look at a file yourself | `Ctrl+a o` (fuzzy pick → nvim) · `Ctrl+a e` (vifm) · `Ctrl+a v` (VimCommander) |
+| 8 | Need a throwaway shell (no clutter in the session)? | `Ctrl+a t` (scratch popup; `Ctrl+a Ctrl+d` hides it, it keeps running) |
+| 9 | Long focus block | `Ctrl+a w` → Pomodoro, the time shows in the tmux status bar |
+
+Moving around inside the session: `Ctrl+H J K L` between panes, `Ctrl+a z` zooms one pane
+(again to unzoom), `Ctrl+a Enter` scrolls back (`q` leaves).
+
+**Copying:** selecting text copies it; `Alt+Shift+V` brings back anything copied earlier
+(clipboard history), handy when one Claude answer needs several pieces from different places.
+
+**Second Claude account** (e.g. the company one): `dev-lite 2 [DIR]`. The session is named
+`<folder>_lite_a2`; log in once with `/login` in its Claude pane.
+
+**Resume vs. fresh:** `Ctrl+R` in the picker (or `dev-lite -c`) continues the last conversation in that
+folder; plain `Enter` starts a new one. Start fresh when the task changes — Claude stays sharper.
+
+### Firmware: build, flash, watch
+
+Put the project's commands into scripts at its root — `run_build.sh`, `run_flash.sh`,
+`run_openocd.sh` … — and they are one key away for you *and* readable by Claude.
+
+1. **ESP32:** the project has an `.envrc` with `use esp_idf` → `idf.py` is on `PATH` as soon as
+   you (or Claude) `cd` in. New project: `echo 'use esp_idf' > .envrc && direnv allow`.
+2. **Build / flash:** `Ctrl+a r` → pick the script. Next time `Ctrl+a r` `Enter`.
+3. **Serial output:** `Ctrl+a S` → pick the port (`Enter` = 115200, `Ctrl+B` = other baud) → picocom
+   in its own tmux window. `Ctrl+B Ctrl+X` quits. Unplugging the board keeps the last output on screen.
+4. **Debug (STM32 / OpenOCD):** open the project with the full layout (`Alt+Shift+P`); if
+   `run_openocd.sh` exists, window 4 runs the OpenOCD server. Breakpoints from nvim: `Space db`, `Space dc`.
+5. **Big trees (Yocto):** `git config prompt.dirty false` inside the repo keeps the prompt fast.
+
+### Several projects at once
+
+- Each project is its own tmux session in its own terminal; the picker puts new ones on
+  `2: dev` (main screen), then `1: dev`, then `3: ref` — two per workspace.
+- Switch: `Alt+1` / `Alt+2` (workspace), `Alt+←/→` (window), or `Ctrl+a s` (all sessions, inside tmux).
+- Opening a project that's already on screen focuses it instead of opening a second copy.
+- Done with one: `Ctrl+a q` kills its session (or `Ctrl+K` in the picker).
+
+### Reading code without Claude
+
+| Want | Use |
+|---|---|
+| open one file by name | `Ctrl+a o` |
+| search the whole project | `Ctrl+a o` → nvim → `Space fg` (live grep) |
+| browse folders, previews (CSV plots, 3D models, `.map` files) | `Ctrl+a v` → VimCommander, `Ctrl+Q` quick view |
+| quick tree walk in the terminal | `Ctrl+a e` (vifm) or `vifm` in the shell (cds to where you quit) |
+| history of a file / who changed what | `Ctrl+a g` → lazygit |
+
+### Notes and ideas
+
+- **A thought mid-work:** `Alt+N`, type, `Enter` → appended to `99_Input/Inbox.md` with a timestamp. You stay where you were.
+- **Look something up in the vault:** `Alt+O` shows Obsidian over everything; `Alt+O` again hides it.
+- **Sort the inbox:** `claude-notes` in any shell, then "sort my Inbox".
+
+### Away from the desk
+
+| From | How | What's different |
+|---|---|---|
+| another computer | VNC to `:1` (port 5901), TigerVNC fullscreen `Ctrl+Alt+Enter` | own i3 + gnome-terminal (no GPU there); same tmux sessions; tmux / nvim copies land on both screens |
+| the phone (iSH) | `ssh` over Tailscale → the picker opens by itself | `Ctrl+a m` = menu with every tool; the Claude pane zooms itself to fit the small screen |
+
+Over VNC the clipboard history (`Alt+Shift+V`) shows what was copied at the desk and in tmux/nvim,
+not copies made in VNC-only apps.
+
+### End of the day
+
+Nothing is required: sessions are saved every 5 minutes and come back after a reboot.
+Optional: `Ctrl+a Ctrl+s` saves right now; `Ctrl+a q` closes sessions you won't need again so
+tomorrow's picker and screen stay short; commit or stash work in lazygit (`Ctrl+a g`).
+
+### Changing these dotfiles
+
+1. Edit the file where it lives (`~/.config/i3/config`, `~/.tmux.conf` …) — it *is* the repo file.
+2. Apply: i3 `Alt+Shift+C` · tmux `Ctrl+a R` · kitty `Ctrl+Shift+F5` · bash: new terminal.
+3. Commit in `~/dotfiles` (`Ctrl+a g` there). The pre-commit hook blocks secrets and personal data.
+4. Changed an `Alt` key? `./sync.sh` checks it still matches GlazeWM and AeroSpace.
+5. Every few weeks: `keys stats -u` lists keys never pressed — drop them or learn them.
+
+### When something is off
+
+| Symptom | Fix |
+|---|---|
+| external monitors black after a reboot or (un)docking | `Alt+F7` (re-applies the layout) |
+| keyboard back to plain `us` (Bluetooth reconnect) | `Super+Space` / ``Alt+` ``; for good: `sudo system/setup.sh` |
+| paste gives old text | copy again — tmux/nvim copies reach both screens; `clip -o` shows what the clipboard holds |
+| a notification is in the way | `Alt+Backspace` (`+Shift` brings it back) |
+| forgot a key | `Alt+/` or `Ctrl+a /` |
+| `Ctrl+a Ctrl+o` / `Ctrl+s` do nothing on a new machine | `Ctrl+a I` installs the tmux plugins |
+| Google Drive folder empty | `Alt+F10` mounts it again |
 
 ---
 
