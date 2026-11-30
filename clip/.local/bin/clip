@@ -1,0 +1,75 @@
+#!/bin/bash
+# One clipboard for every X display on this machine (desk :0 and TigerVNC :1).
+#   cmd | clip            copy stdin to CLIPBOARD and PRIMARY on every display
+#   clip -o               print the clipboard of the display you are looking at
+#   clip -o -p            the same for PRIMARY (the last mouse selection)
+#   clip -o --pid PID     ... of the display that process PID runs on (tmux client)
+#
+# Why: tmux, nvim and shells inside tmux carry the DISPLAY of whichever screen
+# attached last, so a copy at the desk could land on the VNC clipboard (and the
+# other way round). Copies go to every display; pastes read the display of the
+# tmux client in front of you. Used by tmux (tmux-yank, OSC 52 hook, middle
+# click), nvim (g:clipboard) and VimCommander's terminal does its own.
+set -uo pipefail
+
+OUT=0 SEL=clipboard PID=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -o|--out) OUT=1 ;;
+    -p|--primary) SEL=primary ;;
+    --pid) shift; PID="${1:-}" ;;
+    -h|--help) sed -n 2,6p "$0"; exit 0 ;;
+    *) echo "clip: unknown option '$1'" >&2; exit 2 ;;
+  esac
+  shift
+done
+
+# The cookie file that opens display $1: Xorg takes gdm's or ~/.Xauthority,
+# Xtigervnc only the one it was started with (-auth), so try each
+auth() {
+  local f
+  for f in "${XAUTHORITY:-}" "$HOME/.Xauthority" "/run/user/$(id -u)/gdm/Xauthority"; do
+    [ -r "$f" ] || continue
+    XAUTHORITY="$f" timeout 1 xprop -display "$1" -root -len 0 _NET_SUPPORTED >/dev/null 2>&1 &&
+      { echo "$f"; return 0; }
+  done
+  return 1
+}
+
+# "DISPLAY AUTHFILE" for every X server this user can open
+displays() {
+  local s d a
+  for s in /tmp/.X11-unix/X*; do
+    [ -S "$s" ] || continue
+    d=":${s##*/X}"
+    a=$(auth "$d") && echo "$d $a"
+  done
+}
+
+# DISPLAY of the screen in front of you: --pid, else the tmux client of this
+# pane's session (inside tmux $DISPLAY is whatever attached last), else
+# $DISPLAY, else :0
+env_of() { tr '\0' '\n' <"/proc/$1/environ" 2>/dev/null | sed -n 's/^DISPLAY=//p'; }
+here() {
+  local d="" p="$PID"
+  [ -z "$p" ] && [ -n "${TMUX:-}" ] && p=$(tmux display -p '#{client_pid}' 2>/dev/null)
+  [ -n "$p" ] && d=$(env_of "$p")
+  echo "${d:-${DISPLAY:-:0}}"
+}
+
+if [ "$OUT" = 1 ]; then
+  d=$(here)
+  XAUTHORITY=$(auth "$d") DISPLAY="$d" exec xclip -o -selection "$SEL" 2>/dev/null
+fi
+
+# xclip reads the whole file, then forks to serve the selection; keep its
+# output away from callers that wait for EOF (tmux run-shell, copy-pipe)
+tmp=$(mktemp "${XDG_RUNTIME_DIR:-/tmp}/clip.XXXXXX") || exit 1
+trap 'rm -f "$tmp"' EXIT
+cat >"$tmp"
+displays | while read -r d a; do
+  for s in clipboard primary; do
+    XAUTHORITY="$a" DISPLAY="$d" xclip -in -selection "$s" "$tmp" >/dev/null 2>&1 </dev/null
+  done
+done
+exit 0
