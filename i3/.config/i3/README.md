@@ -50,7 +50,7 @@ Keyboard layouts `us,ua` (Super+Space toggles), `dex` autostart, monitors/autora
 | `Alt + C` | VimCommander (two-pane file manager) |
 | `Alt + F8` | Bluetooth menu |
 | `Alt + \`` | toggle layout us ↔ ua |
-| `Print` / `Alt + Print` | flameshot area / full screen |
+| `Alt + Shift + S` | screenshot area + arrows → clipboard (`shot`) |
 | `Alt + Shift + X` | lock screen |
 | `Alt + F9` / `F10` | unmount / mount Google Drive |
 | `Alt + Shift + Q` | close window |

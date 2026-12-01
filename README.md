@@ -293,7 +293,7 @@ and tmux stays off it. The same rules apply on Windows (GlazeWM) and macOS (Aero
 | `Alt+F8` | Bluetooth menu |
 | `Alt+F9` / `Alt+F10` | unmount / mount Google Drive |
 | `Super+Space` or ``Alt+` `` | keyboard layout us ↔ ua |
-| `Print` / `Alt+Print` | screenshot area / screen (flameshot) |
+| `Alt+Shift+S` | screenshot area with arrows/marks → paste (`shot`; `shot -d 3` waits 3 s) |
 | `Alt+Shift+C` · `R` · `E` | reload · restart · exit i3 |
 
 Over VNC, the `Alt` keys reach i3 without fullscreen; TigerVNC fullscreen (`Ctrl+Alt+Enter`) also passes `Super` keys through.
@@ -470,6 +470,12 @@ environment per IDF commit (`~/.cache/direnv-esp-idf/`), so after that it's inst
 Every copy from tmux, nvim and the shell goes through `~/.local/bin/clip`, which
 puts it on both the desk (`:0`) and the VNC (`:1`) clipboard; pastes read the
 screen of the tmux client you are typing in.
+
+**Screenshot for Claude / a chat** (`shot`, `Alt+Shift+S`): select an area, draw
+arrows (`A`), boxes (`R`), marker (`M`), text (`T`), numbers (`N`), `Enter`.
+Then `Ctrl+V` pastes the image (claude.ai, Teams, Slack, and Claude Code), and
+middle click pastes its file path (`~/Pictures/Screenshots`, kept 30 days),
+which Claude Code also reads as an image.
 
 ### kitty
 
@@ -658,7 +664,7 @@ repo inside WSL, because of the symlinks). kitty reads `linux.conf` or `macos.co
 | `vnc` | `.vnc/xstartup`, `.config/systemd/user/vncserver@.service` | TigerVNC session (i3) and a user unit to start it at boot: `systemctl --user enable --now vncserver@:1` + `loginctl enable-linger` |
 | `ssh` | `.ssh/config` | generic defaults (connection reuse, keepalive); includes `~/.ssh/config.local` |
 | `maint` | `.local/bin/pc-cleanup`, `pc-cleanup.timer` | monthly cleanup of unused Docker data, with a notification; `systemctl --user enable --now pc-cleanup.timer` |
-| `clip` | `.local/bin/clip`, `.config/greenclip.toml` | one clipboard for both X displays (desk and VNC), used by tmux, nvim, the shell; clipboard history settings (daemon on the desk only) |
+| `clip` | `.local/bin/clip`, `shot`, `.config/greenclip.toml` | one clipboard for both X displays (desk and VNC), used by tmux, nvim, the shell; `shot` screenshot → clipboard; clipboard history settings (daemon on the desk only) |
 | `keys` | `.local/bin/keys`, `keys-log` | key cheat sheet (`Alt+/`, `Ctrl+a /`) and usage counting (`keys stats`) |
 | `nvim` | `.config/nvim/` | submodule → Neovim_lua_config |
 

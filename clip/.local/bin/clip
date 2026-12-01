@@ -4,6 +4,8 @@
 #   clip -o               print the clipboard of the display you are looking at
 #   clip -o -p            the same for PRIMARY (the last mouse selection)
 #   clip -o --pid PID     ... of the display that process PID runs on (tmux client)
+#   ... | clip -b / -p    copy to CLIPBOARD only / PRIMARY only
+#   clip -t image/png <f  copy with that type (images for Ctrl+V into chats)
 #
 # Why: tmux, nvim and shells inside tmux carry the DISPLAY of whichever screen
 # attached last, so a copy at the desk could land on the VNC clipboard (and the
@@ -12,13 +14,15 @@
 # click), nvim (g:clipboard) and VimCommander's terminal does its own.
 set -uo pipefail
 
-OUT=0 SEL=clipboard PID=""
+OUT=0 SEL=clipboard PID="" SELS="clipboard primary" TYPE=""
 while [ $# -gt 0 ]; do
   case "$1" in
     -o|--out) OUT=1 ;;
-    -p|--primary) SEL=primary ;;
+    -p|--primary) SEL=primary SELS=primary ;;
+    -b|--clipboard) SEL=clipboard SELS=clipboard ;;
+    -t|--type) shift; TYPE="${1:-}" ;;
     --pid) shift; PID="${1:-}" ;;
-    -h|--help) sed -n 2,6p "$0"; exit 0 ;;
+    -h|--help) sed -n 2,8p "$0"; exit 0 ;;
     *) echo "clip: unknown option '$1'" >&2; exit 2 ;;
   esac
   shift
@@ -68,8 +72,8 @@ tmp=$(mktemp "${XDG_RUNTIME_DIR:-/tmp}/clip.XXXXXX") || exit 1
 trap 'rm -f "$tmp"' EXIT
 cat >"$tmp"
 displays | while read -r d a; do
-  for s in clipboard primary; do
-    XAUTHORITY="$a" DISPLAY="$d" xclip -in -selection "$s" "$tmp" >/dev/null 2>&1 </dev/null
+  for s in $SELS; do
+    XAUTHORITY="$a" DISPLAY="$d" xclip -in -selection "$s" ${TYPE:+-t "$TYPE"} "$tmp" >/dev/null 2>&1 </dev/null
   done
 done
 exit 0
