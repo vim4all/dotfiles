@@ -50,11 +50,11 @@ client.background         $base
 # ── Layout & Gaps ─────────────────────────────────────────────────────────────
 gaps inner 4
 gaps outer 4
-smart_gaps on
+smart_gaps off
 
 default_border pixel 4
 default_floating_border pixel 4
-hide_edge_borders smart
+hide_edge_borders none
 
 # ── Startup ───────────────────────────────────────────────────────────────────
 # Super+Space, not Alt+Shift: XKB would flip the layout on every $mod+Shift key
