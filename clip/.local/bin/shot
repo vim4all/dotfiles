@@ -1,0 +1,37 @@
+#!/bin/bash
+# Screenshot an area, mark it up, hand it to Claude / a chat by paste.
+#   shot            select area, draw (arrow A, rectangle R, marker M, text T,
+#                   numbers N, undo Ctrl+Z), Enter to finish, Esc to cancel
+#   shot -d 3       wait 3 s first (open a menu / tooltip meanwhile)
+#
+# After Enter, on every X display (desk :0 and VNC :1):
+#   CLIPBOARD = the PNG   -> Ctrl+V in a browser chat, Teams, Slack,
+#                            and in Claude Code (its Ctrl+V reads images)
+#   PRIMARY   = file path -> middle click into Claude Code / a shell
+#                            (Claude reads the image from the path)
+# Files go to ~/Pictures/Screenshots, older than 30 days are deleted.
+set -uo pipefail
+
+DELAY=0
+case "${1:-}" in
+  -d) DELAY=$(( ${2:-3} * 1000 )) ;;
+  -h|--help) sed -n 2,12p "$0"; exit 0 ;;
+esac
+
+dir="$HOME/Pictures/Screenshots"
+mkdir -p "$dir"
+f="$dir/shot-$(date +%Y%m%d-%H%M%S).png"
+
+flameshot gui --raw --delay "$DELAY" >"$f" 2>/dev/null
+# Esc / closed without capture: nothing (or not a PNG) written
+if [ ! -s "$f" ] || ! head -c 8 "$f" | grep -q PNG; then
+  rm -f "$f"; exit 0
+fi
+
+clip -b -t image/png <"$f"
+printf '%s' "$f" | clip -p
+
+find "$dir" -name 'shot-*.png' -mtime +30 -delete 2>/dev/null
+notify-send -a shot -i "$f" "Screenshot copied" \
+  "Ctrl+V pastes the image · middle click pastes the path"$'\n'"${f/#$HOME/\~}" 2>/dev/null
+exit 0

@@ -167,10 +167,8 @@ bindsym $mod+Shift+x exec --no-startup-id i3lock --color=1e1e2e
 bindsym $mod+F8       exec --no-startup-id ~/.config/i3/scripts/rofi-bluetooth.sh
 #: Toggle keyboard layout
 bindsym $mod+grave    exec --no-startup-id ~/.config/i3/scripts/toggle-kbd.py
-#: Screenshot: select area (flameshot)
-bindsym Print            exec --no-startup-id flameshot gui
-#: Screenshot: whole screen
-bindsym $mod+Print       exec --no-startup-id flameshot screen
+#: Screenshot: area + arrows/marks -> clipboard (image) and PRIMARY (path)
+bindsym $mod+Shift+s     exec --no-startup-id ~/.local/bin/shot
 # Re-apply the monitor layout after plugging monitors in or out (F7 = the
 # ThinkPad's display key; Super+F-keys are the system row: F7 monitors,
 # F8 Bluetooth, F9/F10 Google Drive)
