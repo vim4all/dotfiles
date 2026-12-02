@@ -346,6 +346,7 @@ then `3: ref`, two per workspace.
 | `g` | **lazygit** popup |
 | `o` | **open a file**: fuzzy-pick it, edit it |
 | `e` | **vifm** popup |
+| `p` | **PDF**: fuzzy-pick PDFs in this folder (newest first, `Tab` = several, text preview) → zathura on your screen; `pdf FILE` in the shell |
 | `c` | **VimCommander** in this folder (like `Alt+C`) |
 | `r` | **run a project script** (`run_*.sh`); `Ctrl+a r` `Enter` repeats the last one |
 | `S` | **serial monitor**: pick a port → picocom (`Ctrl+B Ctrl+X` quits) |
@@ -355,7 +356,7 @@ then `3: ref`, two per workspace.
 | `/` | key cheat sheet |
 
 Tools open in the pane's folder. Close a popup with `q` (lazygit, Pomodoro, music), `ZZ` (vifm, as in nvim), `Esc`
-(the pickers: open file, run script, serial, cheat sheet) or `exit` (scratch); or hide it with `Ctrl+a Ctrl+d`
+(the pickers: open file, PDF, run script, serial, cheat sheet) or `exit` (scratch); or hide it with `Ctrl+a Ctrl+d`
 (scratch, Pomodoro and music keep running).
 
 `Ctrl+a r` finds `run_*.sh` in the pane's folder or a parent (else the session folder) and types it into the
@@ -446,7 +447,7 @@ Descriptions live in the configs: a `#: text` line right above an i3 `bindsym`, 
 - **Login opens the picker** (`dev`, the [project picker](#project-picker) in fzf): `Enter` open ·
   `Ctrl+R` resume Claude · `Ctrl+K` kill · `Esc` plain shell. Skip it once with `ssh -t host 'DEV_NO_PICKER=1 bash -l'`.
 - **`Ctrl+a m` menu**: the same tools full screen, same letters as `Ctrl+a`, then a letter:
-  `t` scratch · `g` lazygit · `o` open file · `e` vifm · `r` run script · `S` serial · `w` Pomodoro · `a` music · `/` keys;
+  `t` scratch · `g` lazygit · `o` open file · `e` vifm · `r` run script · `S` serial · `w` Pomodoro · `p` PDF · `a` music · `/` keys;
   then tmux: `z` zoom · `s` sessions · `n` next window · `d` detach.
 - **Auto-zoom**: while an SSH client under 120 columns looks at a window, its Claude pane is zoomed;
   it unzooms when the phone detaches (`Ctrl+a z` on the phone keeps it unzoomed). tmux 3.2 has no
@@ -685,6 +686,7 @@ repo inside WSL, because of the symlinks). kitty reads `linux.conf` or `macos.co
 | `vnc` | `.vnc/xstartup`, `.config/systemd/user/vncserver@.service` | TigerVNC session (i3) and a user unit to start it at boot: `systemctl --user enable --now vncserver@:1` + `loginctl enable-linger` |
 | `ssh` | `.ssh/config` | generic defaults (connection reuse, keepalive); includes `~/.ssh/config.local` |
 | `maint` | `.local/bin/pc-cleanup`, `pc-cleanup.timer` | monthly cleanup of unused Docker data, with a notification; `systemctl --user enable --now pc-cleanup.timer` |
+| `pdf` | `.local/bin/pdf` | open PDFs in zathura on the screen you're looking at (desk or VNC); without arguments a fuzzy picker (`Ctrl+a p`) |
 | `clip` | `.local/bin/clip`, `shot`, `.config/greenclip.toml` | one clipboard for both X displays (desk and VNC), used by tmux, nvim, the shell; `shot` screenshot → clipboard; clipboard history settings (daemon on the desk only) |
 | `keys` | `.local/bin/keys`, `keys-log` | key cheat sheet (`Alt+/`, `Ctrl+a /`) and usage counting (`keys stats`) |
 | `nvim` | `.config/nvim/` | submodule → Neovim_lua_config |

@@ -1,0 +1,37 @@
+#!/bin/bash
+# Open PDFs in zathura, detached, on the screen you are looking at.
+#   pdf FILE...     open these
+#   pdf             fuzzy-pick PDFs under this folder (Tab = several), newest first
+# tmux: Ctrl+a p runs the picker in a popup in the pane's folder.
+# Why the display dance: inside tmux $DISPLAY is whatever client attached last
+# (desk :0 or VNC :1), so take the DISPLAY of the tmux client instead (as clip does).
+command -v zathura >/dev/null || { echo "zathura is not installed:  sudo apt install zathura"; read -rn1; exit 1; }
+
+files=("$@")
+if [ ${#files[@]} -eq 0 ]; then
+  command -v fzf >/dev/null || { echo "fzf is not installed"; exit 1; }
+  FD=$(command -v fdfind || command -v fd)
+  if [ -n "$FD" ]; then
+    list() { "$FD" --type f --extension pdf --hidden --follow --exclude .git --exec-batch ls -t; }
+  else
+    list() { find . -type f -iname '*.pdf' -not -path '*/.git/*' -printf '%T@ %P\n' | sort -rn | cut -d' ' -f2-; }
+  fi
+  mapfile -t files < <(list | fzf --multi --prompt 'pdf> ' --height 100% \
+    --preview 'pdftotext -l 1 -layout {} - 2>/dev/null | head -80' --preview-window 'right,55%')
+  [ ${#files[@]} -eq 0 ] && exit 0
+fi
+
+d=""
+if [ -n "${TMUX:-}" ]; then
+  p=$(tmux display -p '#{client_pid}' 2>/dev/null)
+  [ -n "$p" ] && d=$(tr '\0' '\n' <"/proc/$p/environ" 2>/dev/null | sed -n 's/^DISPLAY=//p')
+fi
+export DISPLAY="${d:-${DISPLAY:-:0}}"
+for a in "${XAUTHORITY:-}" "$HOME/.Xauthority" "/run/user/$(id -u)/gdm/Xauthority"; do
+  [ -r "$a" ] && XAUTHORITY="$a" timeout 1 xprop -root -len 0 _NET_SUPPORTED >/dev/null 2>&1 &&
+    { export XAUTHORITY="$a"; break; }
+done
+
+for f in "${files[@]}"; do
+  setsid -f zathura --fork "$f" >/dev/null 2>&1 </dev/null
+done
