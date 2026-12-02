@@ -6,7 +6,7 @@
 set -euo pipefail
 cd "$(dirname "$(realpath "$0")")"
 
-PACKAGES=(bash git i3 i3status dunst picom rofi kitty tmux tmux_workspaces music clip claude vimcommander vnc direnv ssh keys maint nvim)
+PACKAGES=(bash git i3 i3status dunst picom rofi kitty tmux tmux_workspaces music pdf clip claude vimcommander vnc direnv ssh keys maint nvim)
 
 DEPS=0
 SEL=()
@@ -23,7 +23,7 @@ if [ "$DEPS" = 1 ]; then
   sudo apt install -y stow git direnv i3 rofi dunst feh picom flameshot xss-lock i3lock \
     network-manager-gnome pulseaudio-utils dex xbacklight autorandr rclone \
     tmux fzf fd-find bat ripgrep vifm xclip x11-utils python3 \
-    cmus cava playerctl libmpv1 \
+    cmus cava playerctl libmpv1 zathura poppler-utils \
     bear   # bear: compile_commands.json for Makefile projects (clangd)
   if ! command -v kitty >/dev/null; then
     curl -L https://sw.kovidgoyal.net/kitty/installer.sh | sh /dev/stdin launch=n
