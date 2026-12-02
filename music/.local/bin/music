@@ -1,0 +1,45 @@
+#!/bin/bash
+# Music and audiobooks in the tmux session "music" (Ctrl+a a shows it as a popup).
+#   music          attach the session, or create it (inside tmux: in a popup, Ctrl+a a)
+#   music --books  the same, then go to the audiobooks window
+#
+#   window "music": cmus (library on disk, $MUSIC_DIR) with cava below
+#   window "books": pine (Audiobookshelf; listening position syncs with the phone)
+MUSIC_DIR="${MUSIC_DIR:-$HOME/disk_d/MUSIC}"
+S=music
+# Run a program in a pane; if it is missing or fails, say so and keep the pane open
+#   run PROGRAM [ARGS]
+run() {
+  printf 'sh -c "if command -v %s >/dev/null; then %s || { echo; echo %s exited with an error; read _; };
+    else echo %s is missing, run ~/dotfiles/install.sh --deps; read _; fi"' "$1" "$*" "$1" "$1"
+}
+
+# Inside tmux: show it as a popup over the current window (q hides it),
+# like the lazygit / vifm popups, instead of switching this terminal to it
+if [ -n "$TMUX" ]; then
+  exec tmux display-popup -E -w 90% -h 90% "env -u TMUX $(printf %q "$0") $*"
+fi
+
+if ! tmux has-session -t "=$S" 2>/dev/null; then
+  tmux new-session -d -s "$S" -n music -c "$MUSIC_DIR" "$(run cmus)"
+  tmux split-window -v -l 25% -t "$S:music" -c "$HOME" "$(run cava -p "$HOME/.config/cava/tmux.conf")"
+  tmux select-pane -t "$S:music.{top}"
+  # if the players are quit, close the popup instead of showing another session
+  tmux set-option -t "$S" detach-on-destroy on
+  # q in pine quits it: hide the popup and start pine again (it reopens the last book)
+  tmux new-window -d -t "$S:" -n books -c "$HOME" \
+    'command -v pine >/dev/null || { echo pine is missing, run ~/dotfiles/install.sh --deps; read _; exit; }
+     while pine; do tmux detach-client; done; echo; echo pine exited with an error; read _'
+fi
+
+# Keep cmus's library in step with the folder: add new files, drop deleted ones
+# (renamed files are both). Waits for cmus to start.
+if [ -d "$MUSIC_DIR" ] && command -v cmus-remote >/dev/null; then
+  ( for _ in $(seq 50); do
+      cmus-remote -C "add -l $MUSIC_DIR" "update-cache" 2>/dev/null && break
+      sleep 0.2
+    done ) >/dev/null 2>&1 &
+fi
+
+[ "$1" = --books ] && tmux select-window -t "$S:books"
+exec tmux attach -t "$S"

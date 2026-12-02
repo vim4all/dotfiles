@@ -6,7 +6,7 @@
 set -euo pipefail
 cd "$(dirname "$(realpath "$0")")"
 
-PACKAGES=(bash git i3 i3status dunst picom rofi kitty tmux tmux_workspaces clip claude vimcommander vnc direnv ssh keys maint nvim)
+PACKAGES=(bash git i3 i3status dunst picom rofi kitty tmux tmux_workspaces music clip claude vimcommander vnc direnv ssh keys maint nvim)
 
 DEPS=0
 SEL=()
@@ -23,6 +23,7 @@ if [ "$DEPS" = 1 ]; then
   sudo apt install -y stow git direnv i3 rofi dunst feh picom flameshot xss-lock i3lock \
     network-manager-gnome pulseaudio-utils dex xbacklight autorandr rclone \
     tmux fzf fd-find bat ripgrep vifm xclip x11-utils python3 \
+    cmus cava playerctl libmpv1 \
     bear   # bear: compile_commands.json for Makefile projects (clangd)
   if ! command -v kitty >/dev/null; then
     curl -L https://sw.kovidgoyal.net/kitty/installer.sh | sh /dev/stdin launch=n
@@ -52,6 +53,13 @@ if [ "$DEPS" = 1 ]; then
     curl -fsSL -o ~/.local/bin/greenclip https://github.com/erebe/greenclip/releases/latest/download/greenclip &&
       chmod 755 ~/.local/bin/greenclip
   fi
+  if [ ! -x ~/.local/bin/pine ]; then   # Audiobookshelf terminal client (music package); not in apt
+    v=$(curl -fsSL https://api.github.com/repos/Thelost77/pine/releases/latest | sed -n 's/.*"tag_name": "\(.*\)".*/\1/p')
+    d=$(mktemp -d)
+    curl -fsSL "https://github.com/Thelost77/pine/releases/download/$v/pine_${v}_linux_amd64.tar.gz" \
+      | tar xz -C "$d" && install -Dm755 "$d/pine" ~/.local/bin/pine
+    rm -rf "$d"
+  fi
   [ -d ~/.tmux/plugins/tpm ] || git clone https://github.com/tmux-plugins/tpm ~/.tmux/plugins/tpm
 fi
 
@@ -59,6 +67,9 @@ command -v stow >/dev/null || { echo "stow is missing: sudo apt install stow (or
 
 # nvim is its own repo, included here as a submodule
 git submodule update --init --recursive
+
+# Real folders, not links into the repo: these apps write their state next to the config
+mkdir -p ~/.config/cmus ~/.config/cava ~/.config/pine
 
 # Stow refuses to overwrite real files; list conflicts first so nothing is lost
 if ! stow --no --verbose=0 --target="$HOME" "${PACKAGES[@]}" 2>/tmp/stow-check.$$; then
@@ -92,6 +103,10 @@ VC=vimcommander/.config/VimCommander
 if [ -f "$VC/config.example.json" ] && [ ! -f "$VC/config.json" ]; then
   sed "s|@HOME@|$HOME|g" "$VC/config.example.json" > "$VC/config.json"
   echo "created VimCommander config from config.example.json"
+fi
+if [ ! -f ~/.config/pine/config.toml ] && [ -f ~/.config/pine/config.example.toml ]; then
+  cp ~/.config/pine/config.example.toml ~/.config/pine/config.toml   # pine adds its device id here
+  echo "created ~/.config/pine/config.toml from config.example.toml"
 fi
 if [ ! -f "$HOME/.gitconfig.local" ]; then
   printf '[user]\n\tname = %s\n\temail = %s\n' "$(whoami)" "you@example.com" > "$HOME/.gitconfig.local"

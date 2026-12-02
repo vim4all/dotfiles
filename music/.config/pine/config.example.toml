@@ -1,0 +1,17 @@
+# pine: terminal client for Audiobookshelf (audiobooks; progress syncs with the
+# phone apps). install.sh copies this to config.toml once; pine then adds its
+# device_name / device_id there, which stay per machine (not in the repo).
+[player]
+speed = 1.0
+seek_seconds = 30
+
+# Catppuccin Mocha
+[theme]
+background = "#1e1e2e"
+foreground = "#cdd6f4"
+accent = "#89b4fa"
+error = "#f38ba8"
+muted = "#6c7086"
+selected = "#45475a"
+border = "#585b70"
+info = "#94e2d5"
