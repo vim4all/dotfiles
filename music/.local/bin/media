@@ -1,0 +1,20 @@
+#!/bin/bash
+# Media keys for cmus, pine, the browser … (i3: Alt+Shift+M and the XF86 keys)
+#   media play-pause   if something is playing, pause it; else resume the player used last
+#   media next | previous | stop
+# Every action goes to the player that is playing, else to the one used last
+# (playerctld remembers which one that was), so keys never hit a paused player in the background.
+playing=$(playerctl -a metadata --format '{{playerName}} {{status}}' 2>/dev/null |
+  awk '$2 == "Playing" { print $1 }')
+case "${1:-play-pause}" in
+  play-pause)
+    if [ -n "$playing" ]; then
+      for p in $playing; do playerctl -p "$p" pause; done
+    else
+      playerctl play-pause
+    fi ;;
+  next|previous|stop)
+    p=${playing%%$'\n'*}
+    playerctl ${p:+-p "$p"} "$1" ;;
+  *) sed -n 2,6p "$0"; exit 1 ;;
+esac

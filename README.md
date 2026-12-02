@@ -93,7 +93,7 @@ flowchart LR
 
     VC["📁 VimCommander"] -->|":dev / F9"| LITE
     VC -->|":obs"| OBS
-    LITE -->|"Ctrl+a v"| VC
+    LITE -->|"Ctrl+a c"| VC
     O --> OBS["📓 Obsidian vault"]
     N -->|"99_Input/Inbox.md"| OBS
     LITE -->|"claude-notes"| OBS
@@ -104,7 +104,7 @@ flowchart LR
 
 **A typical day:** `Alt+P` → pick a project → a tmux session opens with Claude on top
 and a shell below. Git in a popup (`Ctrl+a g`), files in a popup (`Ctrl+a o`, `Ctrl+a e`) or in
-VimCommander (`Ctrl+a v`). Ideas go to Obsidian with `Alt+N`. After a reboot,
+VimCommander (`Ctrl+a c`). Ideas go to Obsidian with `Alt+N`. After a reboot,
 tmux restores every session and Claude continues its last conversation.
 Step by step: [Workflows](#workflows).
 
@@ -137,7 +137,7 @@ The default is **dev-lite**: Claude on top (~75 %), a shell below. Use the full 
 | 4 | Build / test / flash in the shell pane — output stays visible, and Claude can read it | `Ctrl+a r`, pick `run_*.sh`; `Ctrl+a r` `Enter` reruns the last one |
 | 5 | Feed an error back: select it with the mouse (that copies), click the Claude pane, paste — or just tell Claude to read the shell pane | select · `Ctrl+Shift+V` |
 | 6 | Review and commit: stage hunks, write the message, push | `Ctrl+a g` (lazygit popup) |
-| 7 | Look at a file yourself | `Ctrl+a o` (fuzzy pick → nvim) · `Ctrl+a e` (vifm) · `Ctrl+a v` (VimCommander) |
+| 7 | Look at a file yourself | `Ctrl+a o` (fuzzy pick → nvim) · `Ctrl+a e` (vifm) · `Ctrl+a c` (VimCommander) |
 | 8 | Need a throwaway shell (no clutter in the session)? | `Ctrl+a t` (scratch popup; `Ctrl+a Ctrl+d` hides it, it keeps running) |
 | 9 | Long focus block | `Ctrl+a w` → Pomodoro, the time shows in the tmux status bar |
 
@@ -173,7 +173,7 @@ Put the project's commands into scripts at its root — `run_build.sh`, `run_fla
   `2: dev` (main screen), then `1: dev`, then `3: ref` — two per workspace.
 - Switch: `Alt+1` / `Alt+2` (workspace), `Alt+←/→` (window), or `Ctrl+a s` (all sessions, inside tmux).
 - Opening a project that's already on screen focuses it instead of opening a second copy.
-- Done with one: `Ctrl+a q` kills its session (or `Ctrl+K` in the picker).
+- Done with one: `Ctrl+a Ctrl+q` kills its session (or `Ctrl+K` in the picker).
 
 ### Reading code without Claude
 
@@ -181,7 +181,7 @@ Put the project's commands into scripts at its root — `run_build.sh`, `run_fla
 |---|---|
 | open one file by name | `Ctrl+a o` |
 | search the whole project | `Ctrl+a o` → nvim → `Space fg` (live grep) |
-| browse folders, previews (CSV plots, 3D models, `.map` files) | `Ctrl+a v` → VimCommander, `Ctrl+Q` quick view |
+| browse folders, previews (CSV plots, 3D models, `.map` files) | `Ctrl+a c` → VimCommander, `Ctrl+Q` quick view |
 | quick tree walk in the terminal | `Ctrl+a e` (vifm) or `vifm` in the shell (cds to where you quit) |
 | history of a file / who changed what | `Ctrl+a g` → lazygit |
 
@@ -204,7 +204,7 @@ not copies made in VNC-only apps.
 ### End of the day
 
 Nothing is required: sessions are saved every 5 minutes and come back after a reboot.
-Optional: `Ctrl+a Ctrl+s` saves right now; `Ctrl+a q` closes sessions you won't need again so
+Optional: `Ctrl+a Ctrl+s` saves right now; `Ctrl+a Ctrl+q` closes sessions you won't need again so
 tomorrow's picker and screen stay short; commit or stash work in lazygit (`Ctrl+a g`).
 
 ### Changing these dotfiles
@@ -265,6 +265,7 @@ and tmux stays off it. The same rules apply on Windows (GlazeWM) and macOS (Aero
 | `Alt+P` / `Alt+Shift+P` | [project picker](#project-picker) → **dev-lite** / full layout |
 | `Alt+O` | Obsidian overlay, show / hide |
 | `Alt+N` | quick capture → `99_Input/Inbox.md` |
+| `Alt+Shift+M` | play / pause [music or audiobook](#music-and-audiobooks) (also the media keys) |
 | `Alt+C` | VimCommander |
 | `Alt+/` | key cheat sheet |
 
@@ -345,15 +346,17 @@ then `3: ref`, two per workspace.
 | `g` | **lazygit** popup |
 | `o` | **open a file**: fuzzy-pick it, edit it |
 | `e` | **vifm** popup |
-| `v` | **VimCommander** in this folder |
+| `c` | **VimCommander** in this folder (like `Alt+C`) |
 | `r` | **run a project script** (`run_*.sh`); `Ctrl+a r` `Enter` repeats the last one |
 | `S` | **serial monitor**: pick a port → picocom (`Ctrl+B Ctrl+X` quits) |
 | `w` | Pomodoro timer |
+| `a` | [music and audiobooks](#music-and-audiobooks) popup (`q` hides it) |
 | `n` | full dev layout in this folder |
 | `/` | key cheat sheet |
 
-Tools open in the pane's folder. Close a popup with `exit` / `q`, or hide it with `Ctrl+a Ctrl+d`
-(scratch and Pomodoro keep running).
+Tools open in the pane's folder. Close a popup with `q` (lazygit, Pomodoro, music), `ZZ` (vifm, as in nvim), `Esc`
+(the pickers: open file, run script, serial, cheat sheet) or `exit` (scratch); or hide it with `Ctrl+a Ctrl+d`
+(scratch, Pomodoro and music keep running).
 
 `Ctrl+a r` finds `run_*.sh` in the pane's folder or a parent (else the session folder) and types it into the
 window's idle shell pane (or a new one), so the output stays in view and Claude can read it.
@@ -362,12 +365,12 @@ window's idle shell pane (or a new one), so the output stays in view and Claude 
 
 | Key | Action | | Key | Action |
 |---|---|---|---|---|
-| `Ctrl+t` | new window | | `Ctrl+g` / `h` or `Ctrl+h` | split side by side / top-bottom |
-| `PgUp` / `PgDn` | previous / next window | | `j` `k` `←` `→` | select pane |
+| `Ctrl+t` | new window | | `Ctrl+g` / `Ctrl+h` | split side by side / top-bottom |
+| `PgUp` / `PgDn` | previous / next window | | `h` `j` `k` `l` / arrows | select pane |
 | `Ctrl+n` | new session | | `H J K L` | resize pane (repeatable) |
 | `s` | **sessions**: list and switch | | `Ctrl+w` | kill pane |
 | `Ctrl+o` | **session switcher** (fuzzy) | | | |
-| `Ctrl+d` | detach | | `q` | kill session |
+| `Ctrl+d` | detach | | `Ctrl+q` | kill session |
 | `Enter` | copy mode (`v` select, `y` copy) | | `m` | phone menu |
 | `Ctrl+s` / `Ctrl+r` | save / restore sessions | | `R` | reload config |
 | `Ctrl+l` | clear the screen (`Ctrl+L` alone moves right) | | `I` | install plugins (TPM) |
@@ -443,7 +446,7 @@ Descriptions live in the configs: a `#: text` line right above an i3 `bindsym`, 
 - **Login opens the picker** (`dev`, the [project picker](#project-picker) in fzf): `Enter` open ·
   `Ctrl+R` resume Claude · `Ctrl+K` kill · `Esc` plain shell. Skip it once with `ssh -t host 'DEV_NO_PICKER=1 bash -l'`.
 - **`Ctrl+a m` menu**: the same tools full screen, same letters as `Ctrl+a`, then a letter:
-  `t` scratch · `g` lazygit · `o` open file · `e` vifm · `r` run script · `S` serial · `w` Pomodoro · `/` keys;
+  `t` scratch · `g` lazygit · `o` open file · `e` vifm · `r` run script · `S` serial · `w` Pomodoro · `a` music · `/` keys;
   then tmux: `z` zoom · `s` sessions · `n` next window · `d` detach.
 - **Auto-zoom**: while an SSH client under 120 columns looks at a window, its Claude pane is zoomed;
   it unzooms when the phone detaches (`Ctrl+a z` on the phone keeps it unzoomed). tmux 3.2 has no
@@ -508,6 +511,23 @@ My additions on top of its [own keys](https://github.com/vim4all/VimCommander#ke
 | show / hide | `Alt+O` (centered overlay on any workspace) |
 | capture a thought | `Alt+N`, type, `Enter` → `99_Input/Inbox.md` with a timestamp |
 | triage the inbox | `claude-notes`, then "sort my Inbox" |
+
+### Music and audiobooks
+
+`Ctrl+a a` (or `music` in a shell) opens the tmux session `music` as a popup: window 1 is
+**cmus** for the music on disk (`$MUSIC_DIR`, default `~/disk_d/MUSIC`) with **cava** below,
+window 2 is **pine**, a client for the Audiobookshelf server: the listening position syncs
+with the phone apps. Each start adds new files to cmus's library and drops deleted ones.
+
+| What | How |
+|---|---|
+| open | `Ctrl+a a` (or `music`); `music --books` opens the audiobooks window |
+| close | `q` hides it, music keeps playing (in pine `q` hides too, and pine reopens the book paused); `Q` in cmus quits it |
+| play / pause anywhere | `Alt+Shift+M` or the media keys: pauses whatever is playing (cmus, pine, the browser); if nothing is, resumes the player used last. Next / previous keys go to the same player |
+| both players | `j` `k` `Enter` browse / play · `Space` or `p` play / pause · `h` `l` seek (cmus 10 s, pine 30 s) · `[` `]` volume · `/` search · `Ctrl+a PgUp` `PgDn` switch music ↔ books (tmux windows) |
+| cmus only | `<` `>` previous / next · `o` open an artist · `1` library · `2` sorted list · `s` shuffle |
+| pine only | `>` next in queue · `C` chapters · `+` `-` speed · `S` sleep timer · `b` bookmark · `?` help |
+| first pine start | log in with the Audiobookshelf user (server URL with `/audiobookshelf`) |
 
 ### bash
 
@@ -658,6 +678,7 @@ repo inside WSL, because of the symlinks). kitty reads `linux.conf` or `macos.co
 | `kitty` | `.config/kitty/` | terminal (background 93 % opaque through picom); `linux.conf` / `macos.conf` per OS (Option as Alt on macOS) |
 | `tmux` | `.config/tmux/`, `.tmux.conf` | tmux config, file picker script |
 | `tmux_workspaces` | `.config/tmux_workspaces/` | dev workspace launchers, Pomodoro |
+| `music` | `.local/bin/music`, `play-pause`, `.config/cmus/`, `.config/cava/`, `.config/pine/config.example.toml` | [music and audiobooks](#music-and-audiobooks): cmus settings and Catppuccin theme, cava (gradient in kitty, `tmux.conf` inside tmux), pine settings as `config.example.toml`; `install.sh` makes `config.toml` from it (pine adds its device id there) |
 | `claude` | `.claude/settings.json`, `statusline.py`, `hooks/notify.py` | Claude Code settings |
 | `vimcommander` | `.config/VimCommander/`, `.local/bin/vimcommander`, `.desktop` | VimCommander settings as `config.example.json`; `install.sh` makes `config.json` from it (app: [VimCommander](https://github.com/vim4all/VimCommander) in `~/src/VimCommander`) |
 | `direnv` | `.config/direnv/lib/esp_idf.sh` | `use esp_idf` for `.envrc` files (cached ESP-IDF environment) |

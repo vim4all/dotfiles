@@ -47,6 +47,7 @@ Keyboard layouts `us,ua` (Super+Space toggles), `dex` autostart, monitors/autora
 | `Alt + Shift + P` | project picker → dev-claude (full layout: nvim + claude + repl) |
 | `Alt + O` | Obsidian overlay (show/hide) |
 | `Alt + N` | quick capture → `99_Input/Inbox.md` |
+| `Alt + Shift + M` | play / pause (also the media keys), via `playerctl` |
 | `Alt + C` | VimCommander (two-pane file manager) |
 | `Alt + F8` | Bluetooth menu |
 | `Alt + \`` | toggle layout us ↔ ua |
@@ -59,18 +60,6 @@ In the project picker: running tmux sessions are listed first (`● name`, Enter
 attaches); on a folder, `Enter` opens a new workspace and `Ctrl + R` opens it
 with `claude --continue`; `Ctrl + O` opens the folder (or the session's folder) in VimCommander;
 `Ctrl + K` kills the session (asks first).
-
-### VNC fallbacks (Super is grabbed by the VNC client)
-
-With i3 on `Alt` the VNC client no longer grabs the WM key; these stay as a fallback.
-
-| Binding | Action |
-|---------|--------|
-| `Ctrl + Alt + Enter` | terminal |
-| `Ctrl + Alt + D` | rofi launcher |
-| `Ctrl + Alt + Q` | close window |
-| `Ctrl + Alt + P` / `Ctrl + Alt + Shift + P` | picker: lite / full |
-| `Ctrl + Alt + O` | Obsidian overlay |
 
 ### Windows & layout
 

@@ -1,0 +1,31 @@
+# cmus: music player for the library on disk (Ctrl+a a opens it, see `music`).
+# cmus reads this file after its own autosave, so these settings always win.
+colorscheme catppuccin-mocha
+set output_plugin=pulse
+# start where you stopped, play on through the library
+set resume=true
+set continue=true
+set aaa_mode=all
+set show_remaining_time=true
+# Artist → Album → tracks (from the tags)
+set lib_sort=albumartist album discnumber tracknumber title filename
+view tree
+
+# Keys: the same as pine (audiobooks), so both players work alike.
+#   Space/p play-pause · h/l seek · < > previous/next · [ ] volume · o open/close artist
+#   q hides the player (closes the popup, music keeps playing) · Q quits cmus
+bind -f common space player-pause
+bind -f common p player-pause
+bind -f common h seek -10
+bind -f common l seek +10
+bind -f common < player-prev
+bind -f common > player-next
+bind -f common [ vol -5%
+bind -f common ] vol +5%
+bind -f common o win-toggle
+bind -f common q shell tmux detach-client
+bind -f common Q quit -i
+# + - are speed in pine; cmus has no speed, so don't let them change the volume here
+unbind -f common +
+unbind -f common -
+unbind -f common =
