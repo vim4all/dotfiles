@@ -67,7 +67,9 @@ exec --no-startup-id xss-lock --transfer-sleep-lock -- i3lock --color=1e1e2e --n
 exec --no-startup-id nm-applet
 exec --no-startup-id dunst
 exec --no-startup-id sh -c '[ "$DISPLAY" = ":1" ] || picom --daemon'
-exec_always --no-startup-id feh --bg-scale ~/Pictures/duesenberg.jpg
+# Catppuccin Mocha astronaut (github.com/orangci/walls-catppuccin-mocha): dark grey-blue, no pink so the mauve focus border stands out
+# Downloaded on first start, so a fresh machine needs only feh + curl
+exec_always --no-startup-id sh -c 'w=$HOME/Pictures/wallpapers/astronaut-station.png; [ -s "$w" ] || curl -sfL --create-dirs -o "$w" https://raw.githubusercontent.com/orangci/walls-catppuccin-mocha/master/space.png; feh --no-fehbg --bg-fill "$w"'
 # Chat apps start at login and land on 5: chat (not in the VNC session on :1)
 exec --no-startup-id sh -c '[ "$DISPLAY" = ":1" ] || telegram-desktop -startintray'
 exec --no-startup-id sh -c '[ "$DISPLAY" = ":1" ] || discord --start-minimized'
