@@ -19,6 +19,8 @@ P="$BASE/profiles:/:$uuid"
 dconf write "$P/use-system-font"     false
 dconf write "$P/font"                "'JetBrainsMono Nerd Font Mono 11'"
 dconf write "$P/scrollback-lines"    10000
+# No scrollbar: tmux (mouse on) owns the history; the bar sat full height and did nothing
+dconf write "$P/scrollbar-policy"    "'never'"
 dconf write "$P/audible-bell"        false
 dconf write "$P/cursor-blink-mode"   "'off'"   # each blink is a VNC frame update
 dconf write "$P/default-size-columns" 120

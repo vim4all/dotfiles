@@ -2,7 +2,9 @@
 """Claude Code status line: model · context · project/branch · 5h / weekly limits.
 
 Reads the status-line JSON from stdin (https://code.claude.com/docs/en/statusline).
-Example:  Opus 5.5 · ctx 34% · myproj  main · 5h 12% · week 69% ↻ 21h50m
+Example:  Opus 5.5 · ctx 34% · myproj  main · 5h 12% 2h13m · wk 69% 1d19h
+Both limits show the time until they reset; refreshed every refreshInterval (60 s).
+The 5h timer turns yellow/red when the current pace would use up the limit first.
 """
 import json
 import os
@@ -36,7 +38,24 @@ def until(epoch: float) -> str:
     d, rem = divmod(secs, 86400)
     h, rem = divmod(rem, 3600)
     m = rem // 60
-    return f"{d}d{h}h" if d else f"{h}h{m:02d}m"
+    if d:
+        return f"{d}d{h}h"
+    return f"{h}h{m:02d}m" if h else f"{m}m"
+
+
+def pace(pct: float, resets_at: float, window_secs: int) -> str:
+    """Colour for the reset timer: will usage at this rate run out before the reset?
+
+    Projects the usage so far linearly to the end of the window. Grey while on
+    track, yellow when heading past 80%, red when it would hit 100% first.
+    The first 10% of the window is too early to tell, so it stays grey.
+    """
+    left = max(resets_at - time.time(), 0)
+    elapsed = 1 - left / window_secs
+    if elapsed < 0.1:
+        return "dim"
+    projected = pct / elapsed
+    return "red" if projected >= 100 else "yellow" if projected >= 80 else "dim"
 
 
 def branch(cwd: str) -> str:
@@ -74,14 +93,15 @@ def main() -> None:
     parts.append(where)
 
     limits = data.get("rate_limits") or {}
-    for key, label in (("five_hour", "5h"), ("seven_day", "week")):
+    for key, label in (("five_hour", "5h"), ("seven_day", "wk")):
         win = limits.get(key) or {}
         pct = win.get("used_percentage")
         if pct is None:
             continue
         seg = col("dim", f"{label} ") + col(level(pct), f"{pct:.0f}%")
-        if key == "seven_day" and win.get("resets_at"):
-            seg += col("dim", f" ↻ {until(win['resets_at'])}")
+        if win.get("resets_at"):
+            tint = pace(pct, win["resets_at"], 5 * 3600) if key == "five_hour" else "dim"
+            seg += col(tint, f" {until(win['resets_at'])}")
         parts.append(seg)
 
     print(col("dim", " · ").join(parts))

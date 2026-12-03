@@ -146,4 +146,12 @@ if [ -f "$SNAP_DESKTOP" ] && [ -x "$HOME/.config/i3/scripts/firefox.sh" ]; then
 fi
 # gnome-terminal is the VNC terminal (term.sh); give it kitty's font/theme
 "$HOME/.config/i3/scripts/gnome-terminal-setup.sh" || true
+# Fallback for symbols the Nerd Font lacks, e.g. Claude Code's ⏵⏵ (U+23F5),
+# which gnome-terminal otherwise draws as a hex box. kitty has its own fallback.
+SYMFONT=~/.local/share/fonts/NotoSansSymbols2-Regular.ttf
+if [ ! -s "$SYMFONT" ] && ! fc-list ':charset=23f5' | grep -q .; then
+  curl -sfL --create-dirs -o "$SYMFONT" \
+    https://github.com/notofonts/notofonts.github.io/raw/main/fonts/NotoSansSymbols2/hinted/ttf/NotoSansSymbols2-Regular.ttf \
+    && fc-cache -f ~/.local/share/fonts && echo "installed Noto Sans Symbols 2"
+fi
 echo "tmux plugins: open tmux and press prefix + I"
