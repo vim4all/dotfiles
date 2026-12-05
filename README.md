@@ -139,7 +139,7 @@ The default is **dev-claude**: Claude on top (~75 %), a shell below. Use the ful
 | 6 | Review and commit: stage hunks, write the message, push | `Ctrl+a g` (lazygit popup) |
 | 7 | Look at a file yourself | `Ctrl+a o` (fuzzy pick → nvim) · `Ctrl+a e` (vifm) · `Ctrl+a c` (VimCommander) |
 | 8 | Need a throwaway shell (no clutter in the session)? | `Ctrl+a t` (scratch popup; `Ctrl+a t` again hides it, it keeps running) |
-| 9 | Long focus block | `Ctrl+a w` → Pomodoro, the time shows in the tmux status bar |
+| 9 | Long focus block | `Ctrl+a w` → Pomodoro (or `pom start`, or click it in the i3 bar); the time shows in the tmux and i3 bars, phase ends pop up a notification |
 
 Moving around inside the session: `Ctrl+H J K L` between panes, `Ctrl+a z` zooms one pane
 (again to unzoom), `Ctrl+a Enter` scrolls back (`q` leaves).
@@ -705,7 +705,7 @@ repo inside WSL, because of the symlinks). kitty reads `linux.conf` or `macos.co
 | `kitty` | `.config/kitty/` | terminal (background 93 % opaque through picom); `linux.conf` / `macos.conf` per OS (Option as Alt on macOS) |
 | `tmux` | `.config/tmux/`, `.tmux.conf` | tmux config, file picker script, `popup-toggle.sh` (`Ctrl+a t` / `w` / `a` open or hide) |
 | `vifm` | `.config/vifm/vifmrc`, `colors/catppuccin-mocha.vifm` | file manager (`Ctrl+a e`); `ZZ` closes it, as in nvim |
-| `tmux_workspaces` | `.config/tmux_workspaces/` | dev workspace launchers, Pomodoro |
+| `tmux_workspaces` | `.config/tmux_workspaces/`, `.local/bin/pom` | dev workspace launchers, Pomodoro (`pom`) |
 | `music` | `.local/bin/music`, `ytm`, `play-pause`, `.config/cmus/`, `.config/cava/`, `.config/pine/config.example.toml` | [music and audiobooks](#music-and-audiobooks): cmus settings and Catppuccin theme, cava (gradient in kitty, `tmux.conf` inside tmux), pine settings as `config.example.toml`, `ytm` (YouTube → library); `install.sh` makes `config.toml` from it (pine adds its device id there) |
 | `claude` | `.claude/settings.json`, `statusline.py`, `hooks/notify.py` | Claude Code settings |
 | `opencode` | `.config/opencode/cli.json` | OpenCode CLI settings — Catppuccin Mocha theme, matching tmux and nvim |

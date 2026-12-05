@@ -6,6 +6,9 @@ files written by ~/.claude/hooks/notify.py (~/.cache/claude-status/*.json).
   ⚠ name  waiting for a permission answer (urgent, red)
   ✓ name  turn finished; disappears once that session's terminal is focused
 Click: focus the terminal of the first one (sessions.py focus).
+
+Pomodoro block: the running timer, from ~/.cache/pom/state.json (pom.py).
+Click: start / pause / resume (pom toggle) · right click: skip the phase.
 """
 
 import glob
@@ -24,6 +27,8 @@ BT_SCRIPT = os.path.expanduser("~/.config/i3/scripts/rofi-bluetooth.sh")
 KBD_TOGGLE = os.path.expanduser("~/.config/i3/scripts/toggle-kbd.py")
 SESSIONS = os.path.expanduser("~/.config/i3/scripts/sessions.py")
 CLAUDE_DIR = os.path.expanduser("~/.cache/claude-status")
+POM = os.path.expanduser("~/.config/tmux_workspaces/pom.py")
+POM_STATE = os.path.expanduser("~/.cache/pom/state.json")
 
 
 # ── XKB protocol helpers ──────────────────────────────────────────────────────
@@ -210,6 +215,32 @@ def claude_block():
     return block
 
 
+def pom_block():
+    """Remaining time is worked out from ends_at, so the 2 s tick is enough."""
+    try:
+        with open(POM_STATE) as f:
+            st = json.load(f)
+        os.kill(int(st["pid"]), 0)
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    phase = st.get("phase")
+    if phase == "wait":
+        word = "work" if st.get("next") == "work" else "break"
+        return {"name": "pom", "full_text": f"󰐊 {word}?", "color": "#f9e2af", "urgent": True}
+    if phase not in ("work", "short", "long"):
+        return None
+    if st.get("paused"):
+        rem = st.get("remaining", 0)
+    else:
+        rem = max(0, st.get("ends_at", 0) - time.time())
+    m, s = divmod(int(-(-rem // 1)), 60)
+    icon = "󰔟" if phase == "work" else "󰅶"
+    color = {"work": "#f38ba8", "short": "#a6e3a1", "long": "#89b4fa"}[phase]
+    if st.get("paused"):
+        icon, color = "󰏤", "#6c7086"
+    return {"name": "pom", "full_text": f"{icon} {m:02d}:{s:02d}", "color": color}
+
+
 # ── Click listener ────────────────────────────────────────────────────────────
 
 def click_listener():
@@ -230,6 +261,12 @@ def click_listener():
             elif ev.get("name") == "claude" and _claude_first:
                 subprocess.Popen(
                     [SESSIONS, "focus", _claude_first],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                )
+            elif ev.get("name") == "pom":
+                subprocess.Popen(
+                    ["python3", POM, "skip" if ev.get("button") == 3 else "toggle"],
                     stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL,
                 )
@@ -277,6 +314,9 @@ def main():
         if cb:
             blocks.insert(0, cb)             # leftmost: easy to spot
         blocks.insert(-1, layout_block())    # before tztime
+        pb = pom_block()
+        if pb:
+            blocks.insert(-1, pb)            # next to the clock
 
         prefix = "" if first else ","
         first = False

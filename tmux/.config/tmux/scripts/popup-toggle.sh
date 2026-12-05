@@ -13,7 +13,12 @@ case $tool in
     w=${w:-64} h=${h:-24}
     # detach-on-destroy on: when pom quits, the popup closes (with the global
     # "off" it would switch to another session inside the popup)
-    cmd='tmux new-session -A -s pom "python3 ~/.config/tmux_workspaces/pom.py" \; set-option -t pom detach-on-destroy on' ;;
+    # a "pom" session tmux-resurrect brought back holds only a shell: drop it
+    if tmux has-session -t =pom 2>/dev/null &&
+       [[ $(tmux display-message -p -t =pom: '#{pane_current_command}') != python* ]]; then
+      tmux kill-session -t =pom
+    fi
+    cmd='tmux new-session -A -s pom "python3 ~/.config/tmux_workspaces/pom.py ui" \; set-option -t pom detach-on-destroy on' ;;
   scratch)
     w=${w:-50%} h=${h:-50%}
     cmd='tmux new-session -A -s scratch \; set-option -t scratch detach-on-destroy on' ;;

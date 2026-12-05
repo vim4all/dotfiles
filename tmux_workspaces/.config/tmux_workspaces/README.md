@@ -63,25 +63,48 @@ nvim restores `Session.vim` if present, otherwise opens the project directory.
 
 **Window 2 — `repl`**: ipython (falls back to python3) + shell scratch.
 
-## Pomodoro (`pom.py`)
+## Pomodoro (`pom`)
 
-One global timer in the tmux session `pom`, shown in the tmux status bar (pom pushes it into the `@pom` tmux option).
-`prefix + w` opens it in a popup; `q`/`h`/`Esc` in pom (or `prefix + w` again) hides the popup and the timer keeps running.
-`Q` quits it — same as cmus: `q` leaves, `Q` really quits.
+One global timer in the tmux session `pom`. `prefix + w` opens it in a popup; `q`/`h`/`Esc`
+(or `prefix + w` again) hides the popup and the timer keeps running. `Q` quits it (asks first),
+same as cmus: `q` leaves, `Q` really quits.
+
+Where it shows:
+
+- **tmux status bar** — `● work 12:34`, `⏸` paused, yellow `▶ work? +01:20` when the next phase waits for you.
+- **i3 bar** — `󰔟 12:34` next to the clock. Left click: start / pause / resume. Right click: skip.
+- **Notifications** — when a phase ends, dunst shows a notification on both displays (desktop `:0` and VNC `:1`)
+  and a sound plays. When the next phase waits for you, the notification stays until you start it.
+
+Flow: work → break → work … with a long break after every N work sessions. By default a break
+nothing starts by itself: when a phase ends, the next one waits until you start it
+(Enter in the popup, a click in the i3 bar, or `pom start`), so a forgotten timer doesn't
+pile up sessions. The start screen can switch on auto-start for breaks and/or work, and
+pom remembers the settings (`~/.local/state/pom/settings.json`). The time keeps counting
+through suspend. Every phase is logged to `~/.local/state/pom/history.tsv`; the timer shows today
+and this week (Mon–Sun) from it.
 
 | Key | Action |
 |-----|--------|
-| `↑`/`↓` / `k`/`j` | navigate settings |
-| `←`/`→` / `-`/`+` | adjust value |
-| `Enter`/`Space` | start |
-| `p`/`Space` | pause / resume |
-| `n`/`s` | skip to next phase |
-| `q`/`h`/`Esc` | hide the popup, timer keeps running (`prefix + w` brings it back); in the quit menu: back |
-| `Q` | quit menu (`Q` or `Enter` to confirm) |
-| `q`/`Q` | quit (start screen) |
+| `↑`/`↓` / `k`/`j` | start screen: pick a setting |
+| `←`/`→` / `h`/`l` / `-`/`+` | start screen: change it |
+| `Enter`/`Space` | start (also: start a waiting phase) |
+| `Space`/`p` | pause / resume |
+| `n`/`s` | skip to the next phase |
+| `+` / `-` | one minute more / less for this phase |
+| `w` | stats: last 7 days and 4 weeks (any key goes back; the timer keeps running) |
+| `q`/`h`/`Esc` | hide the popup, the timer keeps running; in the quit menu: back |
+| `Q` | quit menu (`Q` or `Enter` confirms) |
 
-CLI flags:
+From a shell, i3 or scripts (`~/.local/bin/pom`):
 
 ```bash
-python3 pom.py -w 25 -s 5 -l 15 -n 4
+pom            # open it (popup inside tmux, attach outside)
+pom toggle     # start / pause / resume
+pom start      # start with the saved settings, or start the waiting phase
+pom skip       # skip this phase
+pom stop       # quit
+pom status     # "work 12:34" — prints nothing when idle
+pom stats      # pomodoros and focus time: last 7 days + last 4 calendar weeks
+pom stats -d 30 -w 12   # longer periods (-d 0 / -w 0 leaves a table out)
 ```
