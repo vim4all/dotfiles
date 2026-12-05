@@ -9,16 +9,18 @@
 	defaultBranch = main
 [core]
 	# delta if installed (./install.sh --deps), plain less otherwise
-	pager = command -v delta >/dev/null && delta || less -FRX
+	# own cache dir: delta embeds a newer bat that cannot read batcat 0.19's ~/.cache/bat and panics (it has Catppuccin built in)
+	pager = command -v delta >/dev/null && XDG_CACHE_HOME=~/.cache/delta delta || less -FRX
 	# cache which folders have no new files: faster `git status` (and the
 	# prompt, lazygit) in big trees like the Yocto layers
 	untrackedCache = true
 [interactive]
-	diffFilter = command -v delta >/dev/null && delta --color-only || cat
+	diffFilter = command -v delta >/dev/null && XDG_CACHE_HOME=~/.cache/delta delta --color-only || cat
 [delta]
 	navigate = true        # n / N jump between files in a diff
 	line-numbers = true
 	dark = true
+	syntax-theme = Catppuccin Mocha   # built into delta
 [pull]
 	rebase = true
 [rebase]

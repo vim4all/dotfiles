@@ -4,7 +4,7 @@
 # Without NAME: fzf picker (meant for a display-popup), last-run script first.
 # The project dir is the nearest folder above PANE_PATH holding run_*.sh,
 # falling back to SESSION_PATH. The command goes to the lowest idle shell pane
-# of the window (dev-lite: the shell under claude); if there is none, a new
+# of the window (dev-claude: the shell under claude); if there is none, a new
 # pane is split off. Focus stays where it was, so Claude can read the output.
 WIN="$1" PANE_PATH="$2" SESSION_PATH="$3" NAME="${4:-}"
 

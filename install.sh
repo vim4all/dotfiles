@@ -6,7 +6,7 @@
 set -euo pipefail
 cd "$(dirname "$(realpath "$0")")"
 
-PACKAGES=(bash git i3 i3status dunst picom rofi kitty tmux tmux_workspaces music pdf clip claude vimcommander vnc direnv ssh keys maint nvim)
+PACKAGES=(bash git i3 i3status dunst picom rofi kitty btop bat lazygit lazydocker tmux tmux_workspaces music pdf clip claude opencode vimcommander vnc direnv ssh keys maint nvim)
 
 DEPS=0
 SEL=()
@@ -23,7 +23,7 @@ if [ "$DEPS" = 1 ]; then
   sudo apt install -y stow git direnv i3 rofi dunst feh picom flameshot xss-lock i3lock \
     network-manager-gnome pulseaudio-utils dex xbacklight autorandr rclone \
     tmux fzf fd-find bat ripgrep vifm xclip x11-utils python3 \
-    cmus cava playerctl libmpv1 zathura poppler-utils \
+    cmus cava playerctl libmpv1 zathura poppler-utils ffmpeg python3-mutagen \
     bear   # bear: compile_commands.json for Makefile projects (clangd)
   if ! command -v kitty >/dev/null; then
     curl -L https://sw.kovidgoyal.net/kitty/installer.sh | sh /dev/stdin launch=n
@@ -33,6 +33,12 @@ if [ "$DEPS" = 1 ]; then
     v=$(curl -fsSL https://api.github.com/repos/dandavison/delta/releases/latest | sed -n 's/.*"tag_name": "\(.*\)".*/\1/p')
     curl -fsSL "https://github.com/dandavison/delta/releases/download/$v/delta-$v-x86_64-unknown-linux-musl.tar.gz" \
       | tar xz -C /tmp && install -m755 "/tmp/delta-$v-x86_64-unknown-linux-musl/delta" ~/.local/bin/delta
+  fi
+  if ! command -v yt-dlp >/dev/null; then   # ytm (music package); apt's youtube-dl no longer works with YouTube
+    mkdir -p ~/.local/bin
+    # yt-dlp_linux: standalone, brings its own Python (the plain zipapp needs Python 3.11+, 22.04 has 3.10)
+    curl -fsSL -o ~/.local/bin/yt-dlp https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_linux
+    chmod +x ~/.local/bin/yt-dlp   # updates itself: yt-dlp -U (ytm does it when a download fails)
   fi
   if ! command -v gitleaks >/dev/null; then   # pre-commit secret scan; not in 22.04's apt
     v=$(curl -fsSL https://api.github.com/repos/gitleaks/gitleaks/releases/latest | sed -n 's/.*"tag_name": "v\(.*\)".*/\1/p')
@@ -69,7 +75,7 @@ command -v stow >/dev/null || { echo "stow is missing: sudo apt install stow (or
 git submodule update --init --recursive
 
 # Real folders, not links into the repo: these apps write their state next to the config
-mkdir -p ~/.config/cmus ~/.config/cava ~/.config/pine
+mkdir -p ~/.config/cmus ~/.config/cava ~/.config/pine ~/.config/btop/themes ~/.config/zathura
 
 # Stow refuses to overwrite real files; list conflicts first so nothing is lost
 if ! stow --no --verbose=0 --target="$HOME" "${PACKAGES[@]}" 2>/tmp/stow-check.$$; then
@@ -81,6 +87,7 @@ fi
 rm -f /tmp/stow-check.$$
 stow --restow --target="$HOME" "${PACKAGES[@]}"
 echo "linked: ${PACKAGES[*]}"
+command -v batcat >/dev/null && batcat cache --build >/dev/null   # bat picks up the Catppuccin theme (delta has its own)
 
 # Pre-commit hook (gitleaks + private patterns) for this repo and the nvim submodule
 git config core.hooksPath .githooks

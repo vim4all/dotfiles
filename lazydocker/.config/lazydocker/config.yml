@@ -1,0 +1,12 @@
+# Catppuccin Mocha, blue accent (no upstream port; mirrors catppuccin/lazygit)
+gui:
+  theme:
+    activeBorderColor:
+      - '#89b4fa'
+      - bold
+    inactiveBorderColor:
+      - '#a6adc8'
+    selectedLineBgColor:
+      - '#313244'
+    optionsTextColor:
+      - '#89b4fa'

@@ -1,0 +1,276 @@
+#!/usr/bin/env python3
+"""Download music from YouTube (or any yt-dlp site) into the music library as tagged mp3s.
+
+    ytm [URL...]         no URL: rofi asks, with the clipboard URL filled in   (Alt+Y)
+    ytm --ask [URL...]   also show each file name for editing before it is saved (Alt+Shift+Y)
+
+A playlist URL downloads the whole playlist (YouTube "Mix" radio lists: only the one video).
+For every song:
+  1. name it 'Artist - Title' with the library's own rules ($MUSIC_DIR/scripts/clean_names.py);
+     YouTube Music "Topic" videos carry artist + track, other videos use the video title.
+     No 'Artist - Title' found -> $MUSIC_DIR/_Manual Review/ (with --ask you fix it right away)
+  2. tag artist/title from the name, album/year/genre/track/cover from Deezer or iTunes
+     (scripts/fetch_metadata.py); no match -> YouTube's album/year and the video thumbnail
+  3. move it into $MUSIC_DIR (an existing name gets ' (2)'), log it in scripts/logs/
+Navidrome picks new files up at its hourly scan, cmus at its next start (`music`).
+Runs one at a time (a second Alt+Y waits for the first); a dunst notification says what happened.
+Videos already downloaded once are skipped (~/.local/state/ytm/archive.txt).
+yt-dlp output: ~/.local/state/ytm/ytm.log. If yt-dlp fails, ytm updates it (yt-dlp -U) and retries.
+"""
+import fcntl, glob, json, os, re, shutil, subprocess, sys, tempfile, time
+
+MUSIC = os.path.expanduser(os.environ.get("MUSIC_DIR", "~/disk_d/MUSIC"))
+STATE = os.path.expanduser("~/.local/state/ytm")
+LOG = os.path.join(STATE, "ytm.log")
+DUP = re.compile(r" \(\d+\)$")
+YTDLP = shutil.which("yt-dlp") or os.path.expanduser("~/.local/bin/yt-dlp")
+
+
+def notify(title, body="", urgent=False):
+    subprocess.run(["notify-send", "-a", "ytm", "-u", "critical" if urgent else "normal", title, body],
+                   stderr=subprocess.DEVNULL)
+    print(f"{title}\n  {body}" if body else title, flush=True)
+
+
+def rofi(prompt, text="", mesg=""):
+    """One-line input box; returns the typed text, None on Esc."""
+    cmd = ["rofi", "-dmenu", "-p", prompt, "-filter", text, "-l", "0"] + (["-mesg", mesg] if mesg else [])
+    r = subprocess.run(cmd, input="", capture_output=True, text=True)
+    return r.stdout.strip() if r.returncode == 0 else None
+
+
+def clipboard():
+    try:
+        s = subprocess.run(["xclip", "-o", "-selection", "clipboard"], capture_output=True,
+                           text=True, timeout=2).stdout.strip()
+    except Exception:
+        return ""
+    return s if re.match(r"https?://\S+$", s) else ""
+
+
+def download(url, dest, log):
+    """Audio as mp3 + thumbnail (jpg) + info json per video into dest. True if yt-dlp succeeded."""
+    if re.search(r"[?&]list=RD", url):          # endless YouTube Mix -> the one video only
+        playlist = ["--no-playlist"]
+    else:
+        playlist = ["--yes-playlist"]
+    cmd = [YTDLP, *playlist, "--ignore-errors", "--no-overwrites", "--no-mtime",
+           "--js-runtimes", "node", "--remote-components", "ejs:github",
+           "--download-archive", os.path.join(STATE, "archive.txt"),
+           "-x", "--audio-format", "mp3", "--audio-quality", "0",
+           "--write-thumbnail", "--convert-thumbnails", "jpg", "--write-info-json",
+           "-o", "%(id)s.%(ext)s", "-o", "infojson:%(id)s", "-o", "thumbnail:%(id)s",
+           "-P", dest, url]
+    log.write(f"\n=== {time.strftime('%F %T')} {url}\n"); log.flush()
+    return subprocess.run(cmd, stdout=log, stderr=subprocess.STDOUT).returncode == 0
+
+
+# video words clean_names.py doesn't know (it has "Official Video" & co.)
+VIDEO_JUNK = re.compile(r"\s*[\(\[]\s*(official\s+)?(music\s+video|lyrics?\s+video|visuali[sz]er|"
+                        r"video\s*clip|clip\s+officiel|mv|m/v)\s*[\)\]]", re.I)
+
+
+def propose(info, cn):
+    """'Artist - Title' guess from yt-dlp's info, cleaned with the library rules; '' if none."""
+    artists = info.get("artists") or ([info["artist"]] if info.get("artist") else [])
+    track = info.get("track")
+    if artists and track:
+        a = artists[0] if len(artists) == 1 else ", ".join(artists[:-1]) + " & " + artists[-1]
+        name = cn.clean(VIDEO_JUNK.sub("", f"{a} - {track}"))
+    else:
+        name = cn.clean(VIDEO_JUNK.sub("", info.get("title") or info["id"]))
+    return name if " - " in name else ""
+
+
+CYR = re.compile(r"[А-Яа-яЁёІіЇїЄєҐґЎў]")
+NOT_RUSSIAN = re.compile(r"[ІіЇїЄєҐґЎў]")      # Ukrainian / Belarusian letters
+
+
+def library_artists(cn):
+    """Artist spellings used in the library, most files first."""
+    from collections import Counter
+    names = (os.path.basename(f) for f in cn.library_files())
+    return [a for a, _ in Counter(n.split(" - ", 1)[0] for n in names if " - " in n).most_common()]
+
+
+def respell(name, known, fm):
+    """Use the library's spelling of the artist: same name in other capitals, or the same
+    name in the other alphabet (Ляпис Трубецкой -> Lyapis Trubetskoy)."""
+    if " - " not in name:
+        return name
+    artist, rest = name.split(" - ", 1)
+    if artist in known:
+        return name
+    for a in known:
+        if fm.norm(a) == fm.norm(artist) or \
+           (bool(CYR.search(a)) != bool(CYR.search(artist)) and fm.sim(a, artist) >= 0.9):
+            return f"{a} - {rest}"
+    return name
+
+
+def maybe_russian(name):
+    return bool(CYR.search(name)) and not NOT_RUSSIAN.search(name)
+
+
+def uploader_guess(info, cn):
+    """For --ask when the title has no artist: 'Channel - Title' as a starting point."""
+    up = re.sub(r"\s*(- Topic|VEVO|Official)\s*$", "", info.get("uploader") or "", flags=re.I)
+    return cn.clean(f"{up} - {info.get('title', '')}") if up else cn.clean(info.get("title", ""))
+
+
+def unarchive(vid):
+    p = os.path.join(STATE, "archive.txt")
+    if os.path.exists(p):
+        keep = [l for l in open(p) if l.split()[-1:] != [vid]]
+        open(p, "w").writelines(keep)
+
+
+def free_name(rel):
+    base, ext = os.path.splitext(rel)
+    cand, n = rel, 2
+    while os.path.exists(os.path.join(MUSIC, cand)):
+        cand = f"{DUP.sub('', base)} ({n}){ext}"; n += 1
+    return cand
+
+
+def tag(path, name, info, thumb, fm):
+    """Artist/title from the name; the rest from Deezer/iTunes, else from YouTube. Returns the match source."""
+    from mutagen.easyid3 import EasyID3
+    from mutagen.id3 import ID3, APIC, ID3NoHeaderError
+    artist, title = name.split(" - ", 1)
+    title = re.sub(r" \(\d+\)$", "", title)
+    try:
+        ID3(path).delete()                      # drop whatever ffmpeg copied from YouTube
+    except ID3NoHeaderError:
+        pass
+    e = EasyID3()
+    e["artist"], e["title"] = artist, title
+
+    cache = json.load(open(fm.CACHE, encoding="utf-8")) if os.path.exists(fm.CACHE) else {}
+    key = f"{artist} - {title}"
+    if key not in cache:
+        cache[key] = fm.lookup(artist, title, "")
+        os.makedirs(fm.LOGDIR, exist_ok=True)
+        json.dump(cache, open(fm.CACHE, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    m = cache[key]
+    if m:
+        for k in fm.FIELDS:
+            if m.get(k):
+                e[k] = m[k]
+        if m.get("albumartist") and fm.sim(m["albumartist"], m["artist"]) >= 0.95:
+            e["albumartist"] = artist           # keep our spelling, as fetch_metadata does
+    else:                                       # YouTube Music knows album/year for "Topic" videos
+        if info.get("album"):
+            e["album"] = info["album"]
+        if info.get("release_year"):
+            e["date"] = str(info["release_year"])
+    e.save(path)
+
+    cover = None
+    if m and m.get("cover"):
+        try:
+            import urllib.request
+            cover = urllib.request.urlopen(urllib.request.Request(m["cover"], headers=fm.UA), timeout=30).read()
+        except Exception:
+            cover = None
+    if cover is None and thumb and os.path.exists(thumb):
+        cover = open(thumb, "rb").read()
+    if cover:
+        id3 = ID3(path)
+        id3.add(APIC(encoding=3, mime="image/jpeg", type=3, desc="Cover", data=cover))
+        id3.save()
+    return m["src"] if m else "youtube"
+
+
+def main():
+    args = sys.argv[1:]
+    if args and args[0] in ("-h", "--help"):
+        print(__doc__); return
+    ask = "--ask" in args
+    urls = [a for a in args if a != "--ask"]
+    if not urls:
+        u = rofi("YouTube", clipboard(), "Link to a song or playlist  ·  Enter = download to the music library")
+        if not u:
+            return
+        urls = u.split()
+    if not os.path.exists(YTDLP):
+        notify("ytm: yt-dlp is missing", "run ~/dotfiles/install.sh --deps", urgent=True); sys.exit(1)
+    if not os.path.isdir(os.path.join(MUSIC, "scripts")):
+        notify("ytm: no music library", f"{MUSIC}/scripts not found (set MUSIC_DIR)", urgent=True); sys.exit(1)
+
+    os.makedirs(STATE, exist_ok=True)
+    lock = open(os.path.join(STATE, "lock"), "w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        notify("ytm: queued", "waiting for the download that is running")
+        fcntl.flock(lock, fcntl.LOCK_EX)
+
+    sys.path.insert(0, os.path.join(MUSIC, "scripts"))
+    import clean_names as cn, fetch_metadata as fm
+    known = library_artists(cn)
+
+    notify("ytm: downloading", "\n".join(urls))
+    added, review, failed, log_entries = [], [], [], []
+    with tempfile.TemporaryDirectory(prefix="ytm-") as tmp, open(LOG, "a") as log:
+        for url in urls:
+            before = len(glob.glob(os.path.join(tmp, "*.mp3")))
+            ok = download(url, tmp, log)
+            if not ok and len(glob.glob(os.path.join(tmp, "*.mp3"))) == before:
+                # YouTube changes often: update yt-dlp and try once more
+                log.write("--- yt-dlp failed, updating\n"); log.flush()
+                subprocess.run([YTDLP, "-U"], stdout=log, stderr=subprocess.STDOUT)
+                ok = download(url, tmp, log)
+            if not ok:
+                failed.append(url)
+
+        for mp3 in sorted(glob.glob(os.path.join(tmp, "*.mp3"))):
+            vid = os.path.splitext(os.path.basename(mp3))[0]
+            info_p = os.path.join(tmp, vid + ".info.json")
+            info = json.load(open(info_p, encoding="utf-8")) if os.path.exists(info_p) else {"id": vid}
+            name = respell(propose(info, cn), known, fm)
+            if ask:
+                typed = rofi("Save as", name or uploader_guess(info, cn),
+                             f"{info.get('title', vid)}  ·  {info.get('uploader', '')}\n"
+                             "Artist - Title  ·  Esc = skip this song")
+                if typed is None:                   # skipped: forget it, so it can be downloaded later
+                    unarchive(vid)
+                    continue
+                typed = cn.clean(typed)
+                name = respell(typed, known, fm) if " - " in typed else ""
+            rel = name + ".mp3" if name else os.path.join(cn.REVIEW, cn.clean(info.get("title") or vid) + ".mp3")
+            rel = free_name(rel)
+            os.makedirs(os.path.dirname(os.path.join(MUSIC, rel)), exist_ok=True)
+            src = "-"
+            if name:
+                try:
+                    src = tag(mp3, os.path.splitext(rel)[0], info, os.path.join(tmp, vid + ".jpg"), fm)
+                except Exception as ex:
+                    log.write(f"--- tagging {rel} failed: {ex}\n")
+            shutil.move(mp3, os.path.join(MUSIC, rel))
+            log_entries.append({"file": rel, "url": info.get("webpage_url", vid), "tags_from": src})
+            (added if name else review).append(os.path.splitext(os.path.basename(rel))[0])
+
+    if log_entries:
+        cn.write_log("ytm", log_entries)
+    lines = [f"♪ {a}" for a in added]
+    russian = [a for a in added if maybe_russian(a)]
+    if review:
+        lines.append(f"→ _Manual Review: {', '.join(review)}")
+    if russian:
+        lines.append("May be Russian, translate it (README; Alt+Shift+Y asks first): " + ", ".join(russian))
+    if failed:
+        lines.append(f"Failed (see {LOG.replace(os.path.expanduser('~'), '~')}): {' '.join(failed)}")
+    if not log_entries and not failed:
+        lines.append("Nothing new (already downloaded before)")
+    n = len(added)
+    head = f"ytm: {n} song{'s' if n != 1 else ''} added" if n else "ytm: nothing added"
+    if review:
+        head += f", {len(review)} to review"
+    notify(head,
+           "\n".join(lines), urgent=bool(failed))
+    sys.exit(1 if failed else 0)
+
+
+if __name__ == "__main__":
+    main()

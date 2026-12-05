@@ -113,6 +113,10 @@ def restore() -> None:
             continue
         if s in shown:
             continue
+        # Closing a restored dev session returns to the launching shell instead
+        # of switching to another session (resurrect loses per-session options).
+        subprocess.run(["tmux", "set", "-t", s, "detach-on-destroy", "on"],
+                       capture_output=True)
         subprocess.Popen([TERM, "tmux", "attach", "-t", "=" + s], env=env,
                          start_new_session=True, stdout=subprocess.DEVNULL,
                          stderr=subprocess.DEVNULL)

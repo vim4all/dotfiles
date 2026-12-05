@@ -237,9 +237,12 @@ fi
 
 # ── Workspace aliases ──────────────────────────────────────────────────────────
 alias dev-claude="bash $HOME/.config/tmux_workspaces/dev_claude.sh"
+alias dev-claude-full="bash $HOME/.config/tmux_workspaces/dev_claude_full.sh"
 alias dev-gemini="bash $HOME/.config/tmux_workspaces/dev_gemini.sh"
+alias dev-gemini-full="bash $HOME/.config/tmux_workspaces/dev_gemini_full.sh"
+alias dev-open="bash $HOME/.config/tmux_workspaces/dev_open.sh"
+alias dev-open-full="bash $HOME/.config/tmux_workspaces/dev_open_full.sh"
 alias dev-plain="bash $HOME/.config/tmux_workspaces/dev_plain.sh"
-alias dev-lite="bash $HOME/.config/tmux_workspaces/dev_lite.sh"
 # TigerVNC desktop :1 at 30 fps (FrameRate can't be changed at runtime; default 60)
 alias vnc-start='vncserver :1 -FrameRate 30'
 alias claude-notes='claude --add-dir ~/Documents/RemoteKnowledgeBase'   # Claude with Obsidian vault access
@@ -248,7 +251,7 @@ alias claude-notes='claude --add-dir ~/Documents/RemoteKnowledgeBase'   # Claude
 [ "$TERM" = "xterm-kitty" ] && alias ssh='TERM=xterm-256color ssh'
 
 # ── Project picker in the terminal ─────────────────────────────────────────────
-# `dev` = Super+P for the terminal (fzf): attach a session or start dev-lite.
+# `dev` = Super+P for the terminal (fzf): attach a session or start dev-claude.
 # An SSH login (e.g. iSH on the phone) opens it straight away; Esc → plain shell.
 # Skip it once with: ssh -t host 'DEV_NO_PICKER=1 bash -l'
 alias dev='bash ~/.config/i3/scripts/dev-picker.sh --tty'

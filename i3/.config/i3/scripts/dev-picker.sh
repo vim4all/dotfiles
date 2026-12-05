@@ -1,6 +1,7 @@
 #!/bin/bash
 # Pick a project with rofi and open it in a tmux dev workspace in a new terminal.
-#   dev-picker.sh [--tty] [lite|claude|gemini|plain]   (default: lite)
+#   dev-picker.sh [--tty] [claude|claude_full|gemini|gemini_full|open|open_full|plain]
+#                                                          (default: claude)
 # --tty: pick with fzf in the current terminal and attach right there (over
 #        SSH, e.g. from the phone; `dev` in bash, also run at SSH login).
 #        Keys: Enter open · Ctrl+r claude --continue · Ctrl+k kill session
@@ -18,10 +19,16 @@
 # dev workspaces (2: dev main screen, 1: dev left, 3: ref — two per workspace, first free).
 TTY=0
 [ "$1" = "--tty" ] && { TTY=1; shift; }
-MODE="${1:-lite}"
+MODE="${1:-claude}"
 WS="$HOME/.config/tmux_workspaces/dev_${MODE}.sh"
 
 say() { if [ $TTY = 1 ]; then echo "dev: $*" >&2; else notify-send "dev-picker" "$*"; fi; }
+
+attach_session() { # session — closing it returns to the launching shell
+  tmux set -t "$1" detach-on-destroy on 2>/dev/null
+  if [ -n "$TMUX" ]; then exec tmux switch-client -t "=$1"; fi
+  exec tmux attach -t "=$1"
+}
 
 [ -f "$WS" ] || { say "unknown mode: $MODE"; exit 1; }
 WRK="$HOME/wrk_dir"
@@ -124,10 +131,7 @@ CONT=(); [ $rc -eq 10 ] && CONT=(-c)
 
 # Terminal mode: attach in this terminal (switch if already inside tmux)
 if [ $TTY = 1 ]; then
-  if [ -n "$session" ]; then
-    if [ -n "$TMUX" ]; then exec tmux switch-client -t "=$session"; fi
-    exec tmux attach -t "=$session"
-  fi
+  [ -n "$session" ] && attach_session "$session"
   cd "$dir" && exec bash "$WS" "${CONT[@]}" "$dir"
 fi
 
@@ -147,8 +151,11 @@ SESSIONS="$HOME/.config/i3/scripts/sessions.py"
 ws=$("$SESSIONS" pick-ws 2>/dev/null)
 [ -n "$ws" ] && i3-msg -q "workspace --no-auto-back-and-forth \"$ws\""
 
-# Running session → just attach
-[ -n "$session" ] && exec ~/.config/i3/scripts/term.sh env PATH="$ENVPATH" tmux attach -t "=$session"
+# Running session → just attach (closing it returns to the launching shell)
+if [ -n "$session" ]; then
+  tmux set -t "$session" detach-on-destroy on 2>/dev/null
+  exec ~/.config/i3/scripts/term.sh env PATH="$ENVPATH" tmux attach -t "=$session"
+fi
 
 exec ~/.config/i3/scripts/term.sh -d "$dir" \
   env PATH="$ENVPATH" bash "$WS" "${CONT[@]}" "$dir"
