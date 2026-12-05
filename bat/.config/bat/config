@@ -1,0 +1,2 @@
+# Catppuccin Mocha from themes/ (github.com/catppuccin/bat); after changing themes run: batcat cache --build
+--theme="Catppuccin Mocha"

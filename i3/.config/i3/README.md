@@ -43,8 +43,8 @@ Keyboard layouts `us,ua` (Super+Space toggles), `dex` autostart, monitors/autora
 | `Alt + Enter` | terminal: kitty (gnome-terminal on VNC `:1` or if kitty fails) |
 | `Alt + D` | rofi app launcher |
 | `Alt + Tab` | rofi window switcher |
-| `Alt + P` | project picker → **dev-lite** (claude + shell) |
-| `Alt + Shift + P` | project picker → dev-claude (full layout: nvim + claude + repl) |
+| `Alt + P` | project picker → **dev-claude** (claude + shell) |
+| `Alt + Shift + P` | project picker → dev-claude-full (full layout: nvim + claude + repl) |
 | `Alt + O` | Obsidian overlay (show/hide) |
 | `Alt + N` | quick capture → `99_Input/Inbox.md` |
 | `Alt + Shift + M` | play / pause (also the media keys), via `playerctl` |

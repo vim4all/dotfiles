@@ -50,7 +50,7 @@ It also creates the [local files](#local-never-committed) that are not in this p
 
 ## Screenshots
 
-**Claude Code in a dev-lite session.** Claude makes the change and shows the diff. The status line
+**Claude Code in a dev-claude session.** Claude makes the change and shows the diff. The status line
 shows model, context, branch and usage limits.
 
 ![Claude Code editing src/pid.c with the diff panel open](docs/screenshots/claude-edit.png)
@@ -62,7 +62,7 @@ STL and STEP models in 3D, firmware memory maps from a linker `.map` or ELF.
 
 **The full layout** (`Alt+Shift+P`): nvim, a shell and Claude in one window, plus repl and git windows.
 
-![dev-claude layout: nvim, shell and Claude](docs/screenshots/full-layout.png)
+![dev-claude-full layout: nvim, shell and Claude](docs/screenshots/full-layout.png)
 
 <sub>Recorded in a throwaway demo home with a made-up firmware project; Claude's answers are real.</sub>
 
@@ -86,7 +86,7 @@ flowchart LR
     C --> VC
 
     subgraph tmux["🖥 tmux session (in kitty)"]
-        LITE["dev-lite<br/>Claude ▸ shell"]
+        LITE["dev-claude<br/>Claude ▸ shell"]
         POP["popups<br/>Ctrl+a g lazygit · o files · e vifm"]
         LITE -.-> POP
     end
@@ -126,7 +126,7 @@ has every key; this section is about *when* to use which.
 
 ### A programming session
 
-The default is **dev-lite**: Claude on top (~75 %), a shell below. Use the full layout
+The default is **dev-claude**: Claude on top (~75 %), a shell below. Use the full layout
 (`Alt+Shift+P`) only when you want to edit in nvim yourself or need the repl/openocd windows.
 
 | # | Step | Keys |
@@ -147,10 +147,10 @@ Moving around inside the session: `Ctrl+H J K L` between panes, `Ctrl+a z` zooms
 **Copying:** selecting text copies it; `Alt+Shift+V` brings back anything copied earlier
 (clipboard history), handy when one Claude answer needs several pieces from different places.
 
-**Second Claude account** (e.g. the company one): `dev-lite 2 [DIR]`. The session is named
-`<folder>_lite_a2`; log in once with `/login` in its Claude pane.
+**Second Claude account** (e.g. the company one): `dev-claude 2 [DIR]`. The session is named
+`<folder>_claude_a2`; log in once with `/login` in its Claude pane.
 
-**Resume vs. fresh:** `Ctrl+R` in the picker (or `dev-lite -c`) continues the last conversation in that
+**Resume vs. fresh:** `Ctrl+R` in the picker (or `dev-claude -c`) continues the last conversation in that
 folder; plain `Enter` starts a new one. Start fresh when the task changes — Claude stays sharper.
 
 ### Firmware: build, flash, watch
@@ -262,10 +262,11 @@ and tmux stays off it. The same rules apply on Windows (GlazeWM) and macOS (Aero
 | `Alt+Enter` | terminal (kitty; gnome-terminal on VNC `:1` or if kitty fails) |
 | `Alt+D` / `Alt+Tab` | app launcher / window switcher (rofi) |
 | `Alt+Shift+V` | clipboard history (greenclip): pick an earlier copy, it becomes the clipboard |
-| `Alt+P` / `Alt+Shift+P` | [project picker](#project-picker) → **dev-lite** / full layout |
+| `Alt+P` / `Alt+Shift+P` | [project picker](#project-picker) → **dev-claude** / dev-claude-full |
 | `Alt+O` | Obsidian overlay, show / hide |
 | `Alt+N` | quick capture → `99_Input/Inbox.md` |
 | `Alt+Shift+M` | play / pause [music or audiobook](#music-and-audiobooks) (also the media keys) |
+| `Alt+Y` / `Alt+Shift+Y` | YouTube link → [music library](#music-and-audiobooks) / same, check each name first |
 | `Alt+C` | VimCommander |
 | `Alt+/` | key cheat sheet |
 
@@ -325,7 +326,7 @@ Change the map in `i3/.config/i3/config` (`App → workspace` section); `xprop W
 
 | Key | Action |
 |---|---|
-| `Enter` | open: attach the session, or start a dev-lite workspace in the folder |
+| `Enter` | open: attach the session, or start a dev-claude workspace in the folder |
 | `Ctrl+R` | the same with `claude --continue` (resume) |
 | `Ctrl+O` | open the folder in VimCommander |
 | `Ctrl+K` | kill the session (asks first) |
@@ -385,11 +386,11 @@ on screen, on the same workspace (`i3/.config/i3/scripts/sessions.py`). No need 
 
 ```mermaid
 flowchart TB
-    subgraph lite["dev-lite (default · Alt+P)"]
+    subgraph lite["dev-claude (default · Alt+P)"]
         direction TB
         L1["claude ~75%"] --- L2["shell ~25%"]
     end
-    subgraph full["dev-claude (Alt+Shift+P)"]
+    subgraph full["dev-claude-full (Alt+Shift+P)"]
         direction TB
         subgraph w1["window 1: code"]
             direction LR
@@ -403,13 +404,17 @@ flowchart TB
 
 | Command | Layout |
 |---|---|
-| `dev-lite [DIR]` | Claude + shell (lazygit via `Ctrl+a g`) |
-| `dev-claude [DIR]` | nvim + terminal + Claude, repl, git, openocd windows |
-| `dev-plain [DIR]` | same without an AI pane |
-| `dev-gemini [DIR]` | same with the Antigravity CLI |
+| `dev-claude [DIR]` | Claude + shell (lazygit via `Ctrl+a g`) |
+| `dev-claude-full [DIR]` | nvim + terminal + Claude, repl, git, openocd windows |
+| `dev-plain [DIR]` | full layout without an AI pane |
+| `dev-gemini [DIR]` | Antigravity CLI (`agy`) + shell (same panes as `dev-claude`, Catppuccin Mocha Mauve accent) |
+| `dev-gemini-full [DIR]` | full layout with Antigravity CLI (`agy`) |
+| `dev-open [DIR]` | OpenCode + shell (same panes as `dev-claude`) |
+| `dev-open-full [DIR]` | full layout with OpenCode |
 
+Naming convention: `<ai>` is the lite layout, `<ai>-full` is the full layout.
 Options: `-c` continue the last AI conversation · `DIR SESSION` custom session name ·
-`-- ARGS` passed to the AI CLI (`dev-lite -- --model opus`). An existing session is just attached.
+`-- ARGS` passed to the AI CLI (`dev-claude -- --model opus`). An existing session is just attached.
 
 ### Key cheat sheet
 
@@ -457,7 +462,7 @@ Descriptions live in the configs: a `#: text` line right above an i3 `bindsym`, 
 ### ESP-IDF via direnv
 
 ESP32 projects have a `.envrc` with `use esp_idf`: `cd` in and `idf.py`, the Xtensa toolchain and OpenOCD
-are on `PATH` (also for Claude in the dev-lite pane); `cd` out and they're gone. The first load caches the
+are on `PATH` (also for Claude in the dev-claude pane); `cd` out and they're gone. The first load caches the
 environment per IDF commit (`~/.cache/direnv-esp-idf/`), so after that it's instant. New project:
 `echo 'use esp_idf' > .envrc && direnv allow`. `.envrc` is in the global git ignore.
 
@@ -497,7 +502,7 @@ My additions on top of its [own keys](https://github.com/vim4all/VimCommander#ke
 
 | Key / command | Action |
 |---|---|
-| `F9` / `:dev` | dev-lite workspace in this folder |
+| `F9` / `:dev` | dev-claude workspace in this folder |
 | `:devc` | same with `claude --continue` |
 | `F10` / `:lg` | lazygit in kitty |
 | `:obs` | open the file in Obsidian |
@@ -529,6 +534,18 @@ with the phone apps. Each start adds new files to cmus's library and drops delet
 | cmus only | `<` `>` previous / next · `o` open an artist · `1` library · `2` sorted list · `s` shuffle |
 | pine only | `>` next in queue · `C` chapters · `+` `-` speed · `S` sleep timer · `b` bookmark · `?` help |
 | first pine start | log in with the Audiobookshelf user (server URL with `/audiobookshelf`) |
+
+**Adding music from YouTube** · `Alt+Y` (or `ytm URL` in a shell, also over `ssh` from the phone)
+asks for a link in rofi, with the clipboard URL filled in, and downloads it in the background
+as mp3 into `$MUSIC_DIR`. A playlist link brings the whole playlist (a YouTube *Mix* only its
+one video). Each song is named `Artist - Title` with the library's own rules
+(`scripts/clean_names.py`), tagged, and gets album / year / genre / cover from Deezer or iTunes
+(`scripts/fetch_metadata.py`), else from YouTube. A name without an artist goes to
+`_Manual Review/`. `Alt+Shift+Y` (`ytm --ask`) shows each name for editing first; `Esc` skips
+the song. A notification lists what was added; Navidrome sees it at its hourly scan, cmus at its
+next start. Already downloaded videos are skipped; every run is logged in `scripts/logs/`, the
+yt-dlp output in `~/.local/state/ytm/ytm.log`. When YouTube breaks yt-dlp, `ytm` runs
+`yt-dlp -U` and tries again.
 
 ### bash
 
@@ -679,8 +696,9 @@ repo inside WSL, because of the symlinks). kitty reads `linux.conf` or `macos.co
 | `kitty` | `.config/kitty/` | terminal (background 93 % opaque through picom); `linux.conf` / `macos.conf` per OS (Option as Alt on macOS) |
 | `tmux` | `.config/tmux/`, `.tmux.conf` | tmux config, file picker script |
 | `tmux_workspaces` | `.config/tmux_workspaces/` | dev workspace launchers, Pomodoro |
-| `music` | `.local/bin/music`, `play-pause`, `.config/cmus/`, `.config/cava/`, `.config/pine/config.example.toml` | [music and audiobooks](#music-and-audiobooks): cmus settings and Catppuccin theme, cava (gradient in kitty, `tmux.conf` inside tmux), pine settings as `config.example.toml`; `install.sh` makes `config.toml` from it (pine adds its device id there) |
+| `music` | `.local/bin/music`, `ytm`, `play-pause`, `.config/cmus/`, `.config/cava/`, `.config/pine/config.example.toml` | [music and audiobooks](#music-and-audiobooks): cmus settings and Catppuccin theme, cava (gradient in kitty, `tmux.conf` inside tmux), pine settings as `config.example.toml`, `ytm` (YouTube → library); `install.sh` makes `config.toml` from it (pine adds its device id there) |
 | `claude` | `.claude/settings.json`, `statusline.py`, `hooks/notify.py` | Claude Code settings |
+| `opencode` | `.config/opencode/cli.json` | OpenCode CLI settings — Catppuccin Mocha theme, matching tmux and nvim |
 | `vimcommander` | `.config/VimCommander/`, `.local/bin/vimcommander`, `.desktop` | VimCommander settings as `config.example.json`; `install.sh` makes `config.json` from it (app: [VimCommander](https://github.com/vim4all/VimCommander) in `~/src/VimCommander`) |
 | `direnv` | `.config/direnv/lib/esp_idf.sh` | `use esp_idf` for `.envrc` files (cached ESP-IDF environment) |
 | `vnc` | `.vnc/xstartup`, `.config/systemd/user/vncserver@.service` | TigerVNC session (i3) and a user unit to start it at boot: `systemctl --user enable --now vncserver@:1` + `loginctl enable-linger` |

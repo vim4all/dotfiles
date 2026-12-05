@@ -11,6 +11,7 @@ Click: focus the terminal of the first one (sessions.py focus).
 import glob
 import json
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -196,7 +197,8 @@ def claude_block():
     _claude_first = (ask or done)[0][1]
 
     def short(s):
-        s = s[:-5] if s.endswith("_lite") else s
+        # Drop the workspace suffix: _claude, _claude_full, _gemini[_full], …
+        s = re.sub(r"_(?:claude|gemini|agy|open|opencode|none)(?:_full)?(?:_a\d+)?$", "", s)
         return s if len(s) <= 18 else s[:17] + "…"
 
     items = [f"⚠ {short(s)}" for _, s in ask] + [f"✓ {short(s)}" for _, s in done]
