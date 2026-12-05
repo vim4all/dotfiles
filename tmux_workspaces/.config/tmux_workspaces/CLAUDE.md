@@ -60,27 +60,13 @@ nvim restores `Session.vim` if present in the project directory, otherwise opens
 
 ## pom.py
 
-Standalone Python 3 Pomodoro timer — no dependencies beyond stdlib. Not part of the dev layouts: `~/.tmux.conf` binds `Ctrl+a w` to a popup attached to a global `pom` session. `countdown()` pushes the phase as a tmux-formatted string into the global tmux user option `@pom` at least once a second (`write_status()` → `tmux set -g @pom`); `status-right` shows `#{@pom}`, so tmux runs no polling script and `status-interval` is 15s (clock only). `main()` unsets `@pom` on exit, including SIGHUP/SIGTERM (e.g. the `pom` session being killed).
+Standalone Python 3 Pomodoro timer, stdlib only. `~/.local/bin/pom` links to it (stowed from `tmux_workspaces/.local/bin/pom`). Not part of the dev layouts: `Ctrl+a w` runs `popup-toggle.sh … pom`, a popup attached to the global `pom` session, which runs `pom.py ui`.
 
-**Start screen** (interactive config before the first session):
-- `↑`/`↓` or `k`/`j` — move between settings
-- `←`/`→` or `-`/`+` — adjust value
-- `Enter`/`Space` — start
-- `q` — quit
-
-**During a session:**
-- `p`/`Space` — pause/resume
-- `n`/`s` — skip to next phase
-- `q` — open quit menu (second `q` confirms)
-
-CLI flags set the initial values shown on the start screen:
-
-```bash
-python3 pom.py -w 25 -s 5 -l 15 -n 4   # 4 sessions, custom durations
-```
-
-### pom.py internals
-
-- `read_key()` — puts stdin into raw mode per-call via `termios`/`tty`, reads up to 9 bytes to capture full escape sequences (arrow keys = `\x1b[A/B/C/D`). Uses `os.read(fd, …)` directly to bypass Python's buffered `TextIOWrapper`.
-- `countdown()` — tracks `last_state = (remaining, paused, menu_open)` and only redraws when state changes (≈ once/second), not on every poll cycle.
-- `render_start()` — uses `HOME + ERASE_DOWN` (not `CLEAR`) to overwrite in-place without flicker.
+- **Subcommands**: `ui [--now]` is the timer itself (`--now` skips the start screen). `open` is the default: it opens the popup inside tmux and attaches outside. `toggle`/`start`/`skip` send SIGUSR1/SIGUSR2 to the running pid from the state file, or spawn a detached `pom` session with `ui --now`. `stop` sends SIGTERM and kills the session. `status` and `stats [-d N] [-w N]` are read-only.
+- **Outputs**: the tmux option `@pom` (tmux-formatted, `status-right` shows `#{@pom}`, so no polling and `status-interval` stays 15s). Also `~/.cache/pom/state.json` (`phase` = setup|work|short|long|wait, `ends_at` as wall time, `remaining` when paused, `pid`), which `~/.config/i3/scripts/i3status-bt.py` reads (`pom_block`). Every state change sends SIGUSR1 to i3status so the bar updates right away. Both outputs are cleared on exit, including SIGHUP/SIGTERM.
+- **Notifications**: `dunstify -r 74250` on every running dunst's D-Bus (read from `/proc/<pid>/environ`: desktop and VNC have separate buses), plus paplay of freedesktop sounds. A waiting phase is `critical` (sticky) and is closed with `dunstify -C` when the phase starts.
+- **Persistence**: settings in `~/.local/state/pom/settings.json` (saved when you start from the start screen); history in `~/.local/state/pom/history.tsv` (`start kind planned_s actual_s done|skip|quit`). `history(first)` → `{date: [done, focus_s]}`; `stats_lines(days, weeks)` builds the table for both `pom stats` and the `w` overlay (calendar weeks, `monday()`). `Run.refresh()` rereads today/week after every phase.
+- **Time**: `CLOCK_BOOTTIME`, so suspend counts. The terminal stays in no-echo/no-icanon/no-isig mode for the whole run (`Term`); Ctrl+C arrives as `\x03`.
+- **Sequencing** (`ui()`): after a phase that finished on its own, `auto_break`/`auto_work` decide between starting the next phase and `wait_start()`. After a skip, the next phase always starts. With `count` set, pom stops after the last work session.
+- **Resurrect**: tmux-resurrect restores a `pom` session holding only a shell. `popup-toggle.sh` and `session_ok()` kill such a session before starting a new one. A pane running python counts as alive, even without a state file.
+- Redraws only when the shown second, pause, menu or total changes. `draw()` rewrites in place with `HOME` + per-line `\033[K`.
