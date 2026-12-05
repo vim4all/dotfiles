@@ -11,7 +11,7 @@
 #
 #  HISTORY
 #    100k entries, no duplicates, timestamped. Shared across all sessions
-#    in real time via 'history -a; history -c; history -r' in PROMPT_COMMAND.
+#    in real time via 'history -a; history -n' in PROMPT_COMMAND.
 #
 #  READLINE
 #    Up/Down     — partial-string history search (type prefix, then arrow up)
@@ -147,7 +147,7 @@ __build_ps1() {
     PS1="${blue} \w${reset}${git_part}${venv_part} ${arrow_color}❯${reset} "
 }
 
-PROMPT_COMMAND="__build_ps1; history -a; history -c; history -r"
+PROMPT_COMMAND="__build_ps1; history -a; history -n"   # -n: read only new lines, not the whole file
 
 # ── Aliases ────────────────────────────────────────────────────────────────────
 alias ll='ls -lhF'             # long list, human-readable sizes

@@ -103,7 +103,9 @@ fi
 DIR=$(realpath "$DIR")
 
 if [ -z "${POS[1]:-}" ]; then
-  base=$(basename "$DIR" | tr '.:' '_')
+  # Only [A-Za-z0-9_-]: tmux treats . and : as target separators, and the i3
+  # session tracking (sessions.py) reads the name up to the first space
+  base=$(basename "$DIR" | sed 's/[^A-Za-z0-9_-]/_/g')
   if [ "$AI_CMD" = "claude" ]; then
     # Full claude keeps the bare folder name; lite claude gets <folder>_claude
     if [ "$LAYOUT" = "lite" ]; then SESSION="${base}_claude"; else SESSION="$base"; fi

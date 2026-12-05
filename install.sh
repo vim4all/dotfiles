@@ -24,7 +24,13 @@ if [ "$DEPS" = 1 ]; then
     network-manager-gnome pulseaudio-utils dex xbacklight autorandr rclone \
     tmux fzf fd-find bat ripgrep vifm xclip x11-utils python3 \
     cmus cava playerctl libmpv1 zathura poppler-utils ffmpeg python3-mutagen \
-    bear   # bear: compile_commands.json for Makefile projects (clangd)
+    bear \
+    python3-xlib python3-dbus libnotify-bin btop ipython3 picocom psmisc \
+    gnome-terminal tigervnc-standalone-server
+  # bear: compile_commands.json for Makefile projects (clangd)
+  # python3-xlib/-dbus: i3status-bt.py, toggle-kbd.py · libnotify-bin: notify-send
+  # ipython3, btop: resurrect + stowed config · picocom/psmisc (fuser): serial.sh
+  # gnome-terminal + tigervnc: VNC display :1 (term.sh falls back to gnome-terminal)
   if ! command -v kitty >/dev/null; then
     curl -L https://sw.kovidgoyal.net/kitty/installer.sh | sh /dev/stdin launch=n
     mkdir -p ~/.local/bin && ln -sf ~/.local/kitty.app/bin/kitty ~/.local/kitty.app/bin/kitten ~/.local/bin/
@@ -33,6 +39,12 @@ if [ "$DEPS" = 1 ]; then
     v=$(curl -fsSL https://api.github.com/repos/dandavison/delta/releases/latest | sed -n 's/.*"tag_name": "\(.*\)".*/\1/p')
     curl -fsSL "https://github.com/dandavison/delta/releases/download/$v/delta-$v-x86_64-unknown-linux-musl.tar.gz" \
       | tar xz -C /tmp && install -m755 "/tmp/delta-$v-x86_64-unknown-linux-musl/delta" ~/.local/bin/delta
+  fi
+  # fzf: 22.04's apt has 0.29; tmux-sessionx (prefix C-o) needs --scrollbar/--border-label/focus (≥0.36)
+  if ! fzf --scrollbar x --filter x </dev/null >/dev/null 2>&1; then
+    v=$(curl -fsSL https://api.github.com/repos/junegunn/fzf/releases/latest | sed -n 's/.*"tag_name": "v\{0,1\}\([^"]*\)".*/\1/p')
+    mkdir -p ~/.local/bin
+    curl -fsSL "https://github.com/junegunn/fzf/releases/download/v$v/fzf-$v-linux_amd64.tar.gz" | tar xz -C ~/.local/bin fzf
   fi
   if ! command -v yt-dlp >/dev/null; then   # ytm (music package); apt's youtube-dl no longer works with YouTube
     mkdir -p ~/.local/bin
@@ -76,6 +88,8 @@ git submodule update --init --recursive
 
 # Real folders, not links into the repo: these apps write their state next to the config
 mkdir -p ~/.config/cmus ~/.config/cava ~/.config/pine ~/.config/btop/themes ~/.config/zathura
+# Never fold these: ~/.claude holds login credentials and transcripts, ~/.config/opencode its state
+mkdir -p ~/.claude/hooks ~/.config/opencode
 
 # Stow refuses to overwrite real files; list conflicts first so nothing is lost
 if ! stow --no --verbose=0 --target="$HOME" "${PACKAGES[@]}" 2>/tmp/stow-check.$$; then

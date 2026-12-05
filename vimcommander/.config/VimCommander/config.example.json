@@ -77,9 +77,9 @@
   "history_limit": 100,
   "programs": {
     "editor": "",
-    "editor_line": "code -g %f:%l",
+    "editor_line": "@HOME@/.config/i3/scripts/term.sh -d %d nvim +%l %f",
     "viewer": "",
-    "terminal": "@HOME@/.local/bin/kitty --directory %d",
+    "terminal": "@HOME@/.config/i3/scripts/term.sh -d %d",
     "open_with": {},
     "zoxide": "",
     "git": "",
@@ -137,8 +137,8 @@
     },
     {
       "name": "Terminal",
-      "path": "@HOME@/.local/bin/kitty",
-      "args": "--directory %d",
+      "path": "@HOME@/.config/i3/scripts/term.sh",
+      "args": "-d %d",
       "icon": ""
     },
     {
