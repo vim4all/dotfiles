@@ -1,0 +1,70 @@
+" Catppuccin Mocha color scheme for vifm
+" Uses terminal named colors (which map to Catppuccin Mocha palette)
+" plus 256-color indices for UI chrome
+
+" Catppuccin Mocha palette reference (256-color approximations):
+"   Base      #1e1e2e → 235   Mantle    #181825 → 234
+"   Surface0  #313244 → 237   Surface1  #45475a → 238
+"   Overlay0  #6c7086 → 61    Overlay2  #9399b2 → 103
+"   Text      #cdd6f4 → 189   Subtext1  #bac2de → 146
+"   Blue      #89b4fa → 111   Lavender  #b4befe → 147
+"   Teal      #94e2d5 → 116   Green     #a6e3a1 → 150
+"   Yellow    #f9e2af → 222   Peach     #fab387 → 215
+"   Red       #f38ba8 → 211   Mauve     #cba6f7 → 183
+
+highlight clear
+
+" ── File pane ────────────────────────────────────────────────────────────────
+highlight Win             cterm=none      ctermfg=default   ctermbg=default
+highlight OtherWin        cterm=none      ctermfg=default   ctermbg=default
+highlight OddLine         cterm=none      ctermfg=default   ctermbg=default
+highlight OtherLine       cterm=none      ctermfg=default   ctermbg=default
+
+" ── File types ───────────────────────────────────────────────────────────────
+highlight Directory       cterm=bold      ctermfg=blue      ctermbg=default
+highlight Executable      cterm=bold      ctermfg=green     ctermbg=default
+highlight Link            cterm=bold      ctermfg=cyan      ctermbg=default
+highlight BrokenLink      cterm=bold      ctermfg=red       ctermbg=default
+highlight HardLink        cterm=none      ctermfg=cyan      ctermbg=default
+highlight Socket          cterm=bold      ctermfg=magenta   ctermbg=default
+highlight Device          cterm=bold      ctermfg=yellow    ctermbg=default
+highlight Fifo            cterm=bold      ctermfg=yellow    ctermbg=default
+
+" ── Selection & cursor ───────────────────────────────────────────────────────
+highlight Selected        cterm=bold      ctermfg=magenta   ctermbg=default
+highlight CurrLine        cterm=bold      ctermfg=default   ctermbg=238
+highlight LineNr          cterm=none      ctermfg=61        ctermbg=default
+
+" ── Top bar ──────────────────────────────────────────────────────────────────
+highlight TopLine         cterm=none      ctermfg=103       ctermbg=237
+highlight TopLineSel      cterm=bold      ctermfg=111       ctermbg=237
+
+" ── Tab line ─────────────────────────────────────────────────────────────────
+highlight TabLine         cterm=none      ctermfg=103       ctermbg=237
+highlight TabLineSel      cterm=bold      ctermfg=111       ctermbg=238
+
+" ── Status / command line ────────────────────────────────────────────────────
+highlight StatusLine      cterm=none      ctermfg=189       ctermbg=237
+highlight CmdLine         cterm=none      ctermfg=default   ctermbg=default
+highlight ErrorMsg        cterm=bold      ctermfg=red       ctermbg=default
+
+" ── Borders ──────────────────────────────────────────────────────────────────
+highlight Border          cterm=none      ctermfg=238       ctermbg=default
+
+" ── Misc UI ──────────────────────────────────────────────────────────────────
+highlight WildMenu        cterm=bold      ctermfg=111       ctermbg=238
+highlight SuggestBox      cterm=bold      ctermfg=189       ctermbg=238
+highlight JobLine         cterm=bold      ctermfg=222       ctermbg=237
+highlight CmpMismatch     cterm=bold      ctermfg=default   ctermbg=red
+highlight AuxWin          cterm=none      ctermfg=default   ctermbg=default
+
+" ── User-defined status line groups ──────────────────────────────────────────
+highlight User1           ctermfg=default ctermbg=default
+highlight User2           ctermfg=default ctermbg=default
+highlight User3           ctermfg=default ctermbg=default
+highlight User4           ctermfg=default ctermbg=default
+highlight User5           ctermfg=default ctermbg=default
+highlight User6           ctermfg=default ctermbg=default
+highlight User7           ctermfg=default ctermbg=default
+highlight User8           ctermfg=default ctermbg=default
+highlight User9           ctermfg=default ctermbg=default

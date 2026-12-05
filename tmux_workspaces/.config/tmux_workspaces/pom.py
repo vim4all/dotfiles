@@ -88,6 +88,22 @@ def clear_status() -> None:
     _tmux("set-option", "-gu", "@pom")
 
 
+def hide() -> None:
+    """Close the popup but keep the timer running: detach the client this key
+    came from (the Ctrl+a w popup exits with it; a popup open on another screen,
+    e.g. the phone, stays). Does nothing when pom.py runs anywhere else, so it
+    never detaches a normal session."""
+    if not os.environ.get("TMUX"):
+        return
+    try:
+        s = subprocess.run(["tmux", "display-message", "-p", "#S"], capture_output=True,
+                           text=True, timeout=1).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return
+    if s == "pom":
+        _tmux("detach-client")
+
+
 def read_key(timeout: float = 0.25) -> Optional[str]:
     """Return one keypress (including escape sequences) within *timeout* seconds, or None."""
     if not HAS_RAW or not sys.stdin.isatty():
@@ -142,12 +158,12 @@ def render(
 
     if menu:
         keys = (
-            f"  {YELLOW}{BOLD}  q{RESET}{DIM} quit and show stats"
+            f"  {YELLOW}{BOLD}  Q / Enter{RESET}{DIM} quit and show stats"
             f"    n{RESET}{DIM} skip to next phase"
-            f"    p / Space{RESET}{DIM} resume{RESET}"
+            f"    q / Esc{RESET}{DIM} back{RESET}"
         )
     else:
-        keys = f"  {DIM}p/Space  pause    n  skip    q  quit{RESET}"
+        keys = f"  {DIM}p/Space  pause    n  skip    q/Esc  hide (keeps running)    Q  quit{RESET}"
 
     out = (
         f"\n"
@@ -162,7 +178,8 @@ def render(
         f"  {mini}\n"
         f"{ERASE_DOWN}"
     )
-    print(HOME + out, end="", flush=True)
+    # erase each line's tail, so a shorter line leaves nothing of the old one
+    print(HOME + out.replace("\n", "\033[K\n"), end="", flush=True)
 
 
 def show_stats(stats: Stats) -> None:
@@ -217,7 +234,7 @@ def render_start(vals: list, sel: int) -> None:
         f"\n  {DIM}↑ ↓  select"
         f"    ← → or - +  adjust"
         f"    Enter / Space  start"
-        f"    q  quit{RESET}\n"
+        f"    q/Q  quit{RESET}\n"
     )
     print(HOME + "".join(lines) + ERASE_DOWN, end="", flush=True)
 
@@ -241,7 +258,7 @@ def start_screen(work: int, short: int, long: int, count: int) -> Optional[tuple
             continue
         if key in ("\r", "\n", " "):
             return tuple(vals)
-        if key in ("q", "\x03"):
+        if key in ("q", "Q", "\x03"):
             return None
 
         prev_sel, prev_vals = sel, vals[:]
@@ -276,6 +293,7 @@ def countdown(
     pause_start: Optional[float] = None
     paused_total = 0.0
     menu_open    = False
+    menu_paused  = False   # the quit menu paused the timer (not the user)
     last_state   = (-1, False, False)  # (remaining, paused, menu_open) — seed forces first render
 
     while True:
@@ -309,17 +327,19 @@ def countdown(
             continue
 
         if key in (" ", "p"):
-            menu_open = False
+            menu_open = menu_paused = False
             if pause_start is not None:
                 paused_total += time.monotonic() - pause_start
                 pause_start = None
             else:
                 pause_start = time.monotonic()
 
-        elif key == "q":
+        # Q opens the quit menu (pausing the timer); Q or Enter there quits
+        elif key == "Q" or (menu_open and key in ("\r", "\n")):
             if not menu_open:
                 if not paused:
                     pause_start = time.monotonic()
+                    menu_paused = True
                 menu_open = True
             else:
                 if is_work:
@@ -329,6 +349,18 @@ def countdown(
                     stats.break_secs     += elapsed
                     stats.breaks_skipped += 1
                 return "quit"
+
+        # q / h / Esc hide the popup (the timer keeps running); with the quit
+        # menu open they only close it, resuming if the menu paused the timer
+        elif key in ("q", "h", "\x1b"):   # bare Esc; arrow keys arrive as longer sequences
+            if menu_open:
+                menu_open = False
+                if menu_paused and pause_start is not None:
+                    paused_total += time.monotonic() - pause_start
+                    pause_start = None
+                menu_paused = False
+            else:
+                hide()
 
         elif key == "\x03":
             if is_work:
@@ -355,7 +387,7 @@ def main() -> None:
         signal.signal(sig, lambda *_: sys.exit(0))
     ap = argparse.ArgumentParser(
         prog="pom",
-        description="Pomodoro timer — p pause · n skip · q quit",
+        description="Pomodoro timer — p pause · n skip · q hide · Q quit",
     )
     ap.add_argument("-w", "--work",  type=int, default=WORK_MIN,        metavar="MIN",
                     help=f"work duration (default {WORK_MIN})")
