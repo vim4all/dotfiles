@@ -49,7 +49,7 @@ case "$chosen" in
     *"Power on"*)      toggle_power ;;
     *"Scan & pair"*)
         # Open a terminal running bluetoothctl for interactive pairing
-        gnome-terminal -- bash -c "bluetoothctl; exec bash"
+        ~/.config/i3/scripts/term.sh bash -c "bluetoothctl; exec bash"
         ;;
     *"Disconnect "*)
         mac=$(grep -oP '\(([0-9A-F:]+)\)' <<< "$chosen" | tr -d '()')

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Zoom the Claude pane while a phone (a narrow SSH client) looks at a window;
+# Zoom the AI pane while a phone (a narrow SSH client) looks at a window;
 # unzoom it when the phone is gone. Run from tmux hooks (client-attached,
 # client-detached, client-session-changed, client-resized, session-window-changed).
 #
@@ -24,8 +24,8 @@ for s in "${phone_sessions[@]}"; do
   read -r win panes zoomed flag < <(tmux display-message -p -t "=$s:" \
     '#{window_id} #{window_panes} #{window_zoomed_flag} #{?@phone_zoom,1,0}')
   [ -n "$win" ] && [ "$panes" -gt 1 ] && [ "$zoomed" = 0 ] && [ "$flag" = 0 ] || continue
-  # Prefer the pane running Claude, else the active one
-  pane=$(tmux list-panes -t "$win" -F '#{pane_id} #{pane_current_command}' | awk '$2 == "claude" {print $1; exit}')
+  # Prefer the pane running an AI CLI (claude / agy / opencode), else the active one
+  pane=$(tmux list-panes -t "$win" -F '#{pane_id} #{pane_current_command}' | awk '$2 ~ /^(claude|agy|opencode)$/ {print $1; exit}')
   [ -n "$pane" ] && tmux select-pane -t "$pane"
   tmux resize-pane -Z -t "${pane:-$win}"
   tmux set -w -t "$win" @phone_zoom 1
