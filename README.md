@@ -138,7 +138,7 @@ The default is **dev-claude**: Claude on top (~75 %), a shell below. Use the ful
 | 5 | Feed an error back: select it with the mouse (that copies), click the Claude pane, paste — or just tell Claude to read the shell pane | select · `Ctrl+Shift+V` |
 | 6 | Review and commit: stage hunks, write the message, push | `Ctrl+a g` (lazygit popup) |
 | 7 | Look at a file yourself | `Ctrl+a o` (fuzzy pick → nvim) · `Ctrl+a e` (vifm) · `Ctrl+a c` (VimCommander) |
-| 8 | Need a throwaway shell (no clutter in the session)? | `Ctrl+a t` (scratch popup; `Ctrl+a Ctrl+d` hides it, it keeps running) |
+| 8 | Need a throwaway shell (no clutter in the session)? | `Ctrl+a t` (scratch popup; `Ctrl+a t` again hides it, it keeps running) |
 | 9 | Long focus block | `Ctrl+a w` → Pomodoro, the time shows in the tmux status bar |
 
 Moving around inside the session: `Ctrl+H J K L` between panes, `Ctrl+a z` zooms one pane
@@ -343,7 +343,7 @@ then `3: ref`, two per workspace.
 
 | Key | Action |
 |---|---|
-| `t` | scratch shell popup |
+| `t` | scratch shell popup (again inside it: hide) |
 | `g` | **lazygit** popup |
 | `o` | **open a file**: fuzzy-pick it, edit it |
 | `e` | **vifm** popup |
@@ -351,14 +351,23 @@ then `3: ref`, two per workspace.
 | `c` | **VimCommander** in this folder (like `Alt+C`) |
 | `r` | **run a project script** (`run_*.sh`); `Ctrl+a r` `Enter` repeats the last one |
 | `S` | **serial monitor**: pick a port → picocom (`Ctrl+B Ctrl+X` quits) |
-| `w` | Pomodoro timer |
-| `a` | [music and audiobooks](#music-and-audiobooks) popup (`q` hides it) |
+| `w` | Pomodoro timer (again inside it: hide) |
+| `a` | [music and audiobooks](#music-and-audiobooks) popup (again inside it: hide) |
 | `n` | full dev layout in this folder |
 | `/` | key cheat sheet |
 
-Tools open in the pane's folder. Close a popup with `q` (lazygit, Pomodoro, music), `ZZ` (vifm, as in nvim), `Esc`
-(the pickers: open file, PDF, run script, serial, cheat sheet) or `exit` (scratch); or hide it with `Ctrl+a Ctrl+d`
-(scratch, Pomodoro and music keep running).
+Tools open in the pane's folder. Closing them follows one rule:
+
+| Key | Meaning | Where |
+|---|---|---|
+| `Ctrl+a` + the same key | open / hide a tool that keeps running | `t` scratch, `w` Pomodoro, `a` music |
+| `q` | leave; a timer or player keeps running | Pomodoro, cmus, pine, lazygit, zathura |
+| `Q` | really quit the timer / player (asks first) | Pomodoro, cmus |
+| `Esc` | cancel a picker | open file, PDF, run script, serial, cheat sheet |
+| `ZZ` | vim-style close | vifm, nvim |
+| `exit` / `Ctrl+d` | close the shell | scratch (it's a shell, `q` is just a letter) |
+
+`q` hides the music popup only while cmus or pine has focus (cava has no keys).
 
 `Ctrl+a r` finds `run_*.sh` in the pane's folder or a parent (else the session folder) and types it into the
 window's idle shell pane (or a new one), so the output stays in view and Claude can read it.
@@ -528,7 +537,7 @@ with the phone apps. Each start adds new files to cmus's library and drops delet
 | What | How |
 |---|---|
 | open | `Ctrl+a a` (or `music`); `music --books` opens the audiobooks window |
-| close | `q` hides it, music keeps playing (in pine `q` hides too, and pine reopens the book paused); `Q` in cmus quits it |
+| close | `q` or `Ctrl+a a` hides it, music keeps playing (in pine `q` hides too, and pine reopens the book paused); `Q` in cmus quits cmus, closes cava and hides the popup (pine keeps running) |
 | play / pause anywhere | `Alt+Shift+M` or the media keys: pauses whatever is playing (cmus, pine, the browser); if nothing is, resumes the player used last. Next / previous keys go to the same player |
 | both players | `j` `k` `Enter` browse / play · `Space` or `p` play / pause · `h` `l` seek (cmus 10 s, pine 30 s) · `[` `]` volume · `/` search · `Ctrl+a PgUp` `PgDn` switch music ↔ books (tmux windows) |
 | cmus only | `<` `>` previous / next · `o` open an artist · `1` library · `2` sorted list · `s` shuffle |
@@ -694,7 +703,8 @@ repo inside WSL, because of the symlinks). kitty reads `linux.conf` or `macos.co
 | `picom` | `.config/picom/` | compositor |
 | `rofi` | `.config/rofi/` | launcher and picker theme |
 | `kitty` | `.config/kitty/` | terminal (background 93 % opaque through picom); `linux.conf` / `macos.conf` per OS (Option as Alt on macOS) |
-| `tmux` | `.config/tmux/`, `.tmux.conf` | tmux config, file picker script |
+| `tmux` | `.config/tmux/`, `.tmux.conf` | tmux config, file picker script, `popup-toggle.sh` (`Ctrl+a t` / `w` / `a` open or hide) |
+| `vifm` | `.config/vifm/vifmrc`, `colors/catppuccin-mocha.vifm` | file manager (`Ctrl+a e`); `ZZ` closes it, as in nvim |
 | `tmux_workspaces` | `.config/tmux_workspaces/` | dev workspace launchers, Pomodoro |
 | `music` | `.local/bin/music`, `ytm`, `play-pause`, `.config/cmus/`, `.config/cava/`, `.config/pine/config.example.toml` | [music and audiobooks](#music-and-audiobooks): cmus settings and Catppuccin theme, cava (gradient in kitty, `tmux.conf` inside tmux), pine settings as `config.example.toml`, `ytm` (YouTube → library); `install.sh` makes `config.toml` from it (pine adds its device id there) |
 | `claude` | `.claude/settings.json`, `statusline.py`, `hooks/notify.py` | Claude Code settings |

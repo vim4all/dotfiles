@@ -6,7 +6,7 @@
 set -euo pipefail
 cd "$(dirname "$(realpath "$0")")"
 
-PACKAGES=(bash git i3 i3status dunst picom rofi kitty btop bat lazygit lazydocker tmux tmux_workspaces music pdf clip claude opencode vimcommander vnc direnv ssh keys maint nvim)
+PACKAGES=(bash git i3 i3status dunst picom rofi kitty btop bat lazygit vifm lazydocker tmux tmux_workspaces music pdf clip claude opencode vimcommander vnc direnv ssh keys maint nvim)
 
 DEPS=0
 SEL=()

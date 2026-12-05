@@ -14,14 +14,17 @@ run() {
     else echo %s is missing, run ~/dotfiles/install.sh --deps; read _; fi"' "$1" "$*" "$1" "$1"
 }
 
-# Inside tmux: show it as a popup over the current window (q hides it),
+# Inside tmux: show it as a popup over the current window (q or Ctrl+a a hides it),
 # like the lazygit / vifm popups, instead of switching this terminal to it
 if [ -n "$TMUX" ]; then
   exec tmux display-popup -E -w 90% -h 90% "env -u TMUX $(printf %q "$0") $*"
 fi
 
 if ! tmux has-session -t "=$S" 2>/dev/null; then
-  tmux new-session -d -s "$S" -n music -c "$MUSIC_DIR" "$(run cmus)"
+  # Q in cmus quits it: then close cava too and hide the popup (pine keeps
+  # running in "books"; if it is gone, the session ends and the popup closes)
+  tmux new-session -d -s "$S" -n music -c "$MUSIC_DIR" \
+    "$(run cmus); tmux detach-client 2>/dev/null; tmux kill-pane -a -t \"\$TMUX_PANE\""
   tmux split-window -v -l 25% -t "$S:music" -c "$HOME" "$(run cava -p "$HOME/.config/cava/tmux.conf")"
   tmux select-pane -t "$S:music.{top}"
   # if the players are quit, close the popup instead of showing another session

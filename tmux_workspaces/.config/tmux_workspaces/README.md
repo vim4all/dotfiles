@@ -66,7 +66,8 @@ nvim restores `Session.vim` if present, otherwise opens the project directory.
 ## Pomodoro (`pom.py`)
 
 One global timer in the tmux session `pom`, shown in the tmux status bar (pom pushes it into the `@pom` tmux option).
-`prefix + w` opens it in a popup; `prefix + C-d` hides the popup and the timer keeps running.
+`prefix + w` opens it in a popup; `q`/`h`/`Esc` in pom (or `prefix + w` again) hides the popup and the timer keeps running.
+`Q` quits it — same as cmus: `q` leaves, `Q` really quits.
 
 | Key | Action |
 |-----|--------|
@@ -75,7 +76,9 @@ One global timer in the tmux session `pom`, shown in the tmux status bar (pom pu
 | `Enter`/`Space` | start |
 | `p`/`Space` | pause / resume |
 | `n`/`s` | skip to next phase |
-| `q` | quit menu (`q` again to confirm) |
+| `q`/`h`/`Esc` | hide the popup, timer keeps running (`prefix + w` brings it back); in the quit menu: back |
+| `Q` | quit menu (`Q` or `Enter` to confirm) |
+| `q`/`Q` | quit (start screen) |
 
 CLI flags:
 
