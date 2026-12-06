@@ -168,10 +168,18 @@ def main() -> None:
         except OSError:
             return  # already running (e.g. i3 restarted)
         time.sleep(3)  # let monitors.sh set up the outputs first
-        restore()
+        # i3-msg fails while i3 restarts in place (empty output → ValueError);
+        # skip that round instead of ending the loop until the next login
+        try:
+            restore()
+        except (ValueError, OSError) as e:
+            print(f"sessions: restore skipped: {e}", file=sys.stderr)
         while True:
             time.sleep(SAVE_EVERY)
-            save()
+            try:
+                save()
+            except (ValueError, OSError) as e:
+                print(f"sessions: save skipped: {e}", file=sys.stderr)
     else:
         print(__doc__)
         sys.exit(1)

@@ -11,6 +11,7 @@ Pomodoro block: the running timer, from ~/.cache/pom/state.json (pom.py).
 Click: start / pause / resume (pom toggle) · right click: skip the phase.
 """
 
+import contextlib
 import glob
 import json
 import os
@@ -184,11 +185,15 @@ def claude_block():
         except (OSError, ValueError):
             continue
         session = st.get("session", "")
+        # The bars of both i3s (:0 and :1) read these files and tick together
+        # (USR1 reaches every i3status), so the other one may remove it first
         if panes and st.get("pane") not in panes:   # pane closed: forget it
-            os.remove(path)
+            with contextlib.suppress(FileNotFoundError):
+                os.remove(path)
             continue
         if st.get("state") == "done" and focused.startswith(session + ":"):
-            os.remove(path)                          # seen it
+            with contextlib.suppress(FileNotFoundError):
+                os.remove(path)                      # seen it
             continue
         if st.get("state") == "ask":
             ask.append((st.get("since", 0), session))
