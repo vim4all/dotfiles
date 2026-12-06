@@ -1,0 +1,19 @@
+#!/bin/sh
+# Google Drive mounts, run by systemd (rclone-gdrive.service, and
+# rclone-shared.service when ~/.config/rclone/shared-drive.env exists).
+#   gdrive mount     start (or restart) the mounts      Alt+F10
+#   gdrive unmount   stop them                          Alt+F9
+#   gdrive status    show both units
+units="rclone-gdrive.service"
+[ -f "$HOME/.config/rclone/shared-drive.env" ] && units="$units rclone-shared.service"
+note() { notify-send -i drive-harddisk "Google Drive" "$1" 2>/dev/null; echo "gdrive: $1"; }
+
+case "${1:-status}" in
+  mount)
+    if systemctl --user restart $units; then note "mounted"; else note "mount failed: journalctl --user -u rclone-gdrive"; exit 1; fi ;;
+  unmount|umount)
+    systemctl --user stop $units && note "unmounted" ;;
+  status)
+    systemctl --user --no-pager status $units ;;
+  *) sed -n 2,7p "$0"; exit 1 ;;
+esac

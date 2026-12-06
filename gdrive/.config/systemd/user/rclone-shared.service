@@ -1,0 +1,28 @@
+[Unit]
+Description=Shared Google Drive (rclone mount, from ~/.config/rclone/shared-drive.env)
+After=network-online.target rclone-gdrive.service
+Wants=network-online.target
+# Optional: only when the shared drive is configured (the file is not in the repo)
+ConditionPathExists=%h/.config/rclone/shared-drive.env
+
+[Service]
+Type=notify
+# shared-drive.env holds SHARED_DRIVE_ID, SHARED_MOUNT and SHARED_NAME and may use
+# $HOME, so it is sourced by sh instead of systemd's EnvironmentFile ($$ = literal $)
+ExecStart=/bin/sh -c '. %h/.config/rclone/shared-drive.env && \
+  fusermount -uz "$$SHARED_MOUNT" 2>/dev/null; mkdir -p "$$SHARED_MOUNT" && \
+  exec %h/.local/bin/rclone mount gdrive: "$$SHARED_MOUNT" \
+    --drive-team-drive "$$SHARED_DRIVE_ID" \
+    --vfs-cache-mode full --vfs-cache-max-size 10G \
+    --dir-cache-time 1h --poll-interval 1m \
+    --vfs-read-chunk-size 32M --buffer-size 16M \
+    --log-file %h/.cache/rclone/shared.log --log-level NOTICE'
+ExecStop=/bin/sh -c '. %h/.config/rclone/shared-drive.env && fusermount -uz "$$SHARED_MOUNT"'
+Restart=on-failure
+RestartSec=15
+# Same caps as rclone-gdrive.service: --buffer-size is per open file
+MemoryHigh=2G
+MemoryMax=3G
+
+[Install]
+WantedBy=default.target

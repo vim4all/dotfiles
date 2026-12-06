@@ -346,13 +346,12 @@ bar {
     }
 }
 # ── Extras ──────────────────────────────────────────────────────────────────
-# Google Drive (personal + optional shared drive; script clears stale mounts)
-exec --no-startup-id ~/.config/i3/scripts/mount-gdrive.sh
-
+# Google Drive: mounted by systemd (gdrive package: rclone-gdrive.service and
+# the optional rclone-shared.service), so nothing is started here
 #: Unmount Google Drive
-bindsym $mod+F9  exec --no-startup-id fusermount -u ~/GoogleDrive
-#: Mount Google Drive
-bindsym $mod+F10 exec --no-startup-id ~/.config/i3/scripts/mount-gdrive.sh
+bindsym $mod+F9  exec --no-startup-id ~/.local/bin/gdrive unmount
+#: Mount Google Drive (restarts the mounts)
+bindsym $mod+F10 exec --no-startup-id ~/.local/bin/gdrive mount
 
 # Key cheat sheet: search every i3 + tmux binding, Enter runs an i3 one
 #: Key cheat sheet (Enter runs it)

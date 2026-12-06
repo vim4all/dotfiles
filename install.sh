@@ -6,7 +6,7 @@
 set -euo pipefail
 cd "$(dirname "$(realpath "$0")")"
 
-PACKAGES=(bash git i3 i3status dunst picom rofi kitty btop bat lazygit vifm lazydocker tmux tmux_workspaces music pdf clip claude opencode vimcommander vnc direnv ssh keys maint nvim)
+PACKAGES=(bash git i3 i3status dunst picom rofi kitty btop bat lazygit vifm lazydocker tmux tmux_workspaces music pdf clip claude opencode vimcommander vnc direnv ssh keys maint gdrive nvim)
 
 DEPS=0
 SEL=()
@@ -90,6 +90,8 @@ git submodule update --init --recursive
 mkdir -p ~/.config/cmus ~/.config/cava ~/.config/pine ~/.config/btop/themes ~/.config/zathura
 # Never fold these: ~/.claude holds login credentials and transcripts, ~/.config/opencode its state
 mkdir -p ~/.claude/hooks ~/.config/opencode
+# and never fold the systemd unit folder: `systemctl enable` writes links into it
+mkdir -p ~/.config/systemd/user
 
 # Stow refuses to overwrite real files; list conflicts first so nothing is lost
 if ! stow --no --verbose=0 --target="$HOME" "${PACKAGES[@]}" 2>/tmp/stow-check.$$; then
@@ -101,6 +103,7 @@ fi
 rm -f /tmp/stow-check.$$
 stow --restow --target="$HOME" "${PACKAGES[@]}"
 echo "linked: ${PACKAGES[*]}"
+systemctl --user daemon-reload 2>/dev/null || true   # pick up new or changed user units
 command -v batcat >/dev/null && batcat cache --build >/dev/null   # bat picks up the Catppuccin theme (delta has its own)
 
 # Pre-commit hook (gitleaks + private patterns) for this repo and the nvim submodule

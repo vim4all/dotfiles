@@ -225,7 +225,7 @@ tomorrow's picker and screen stay short; commit or stash work in lazygit (`Ctrl+
 | a notification is in the way | `Alt+Backspace` (`+Shift` brings it back) |
 | forgot a key | `Alt+/` or `Ctrl+a /` |
 | `Ctrl+a Ctrl+o` / `Ctrl+s` do nothing on a new machine | `Ctrl+a I` installs the tmux plugins |
-| Google Drive folder empty | `Alt+F10` mounts it again |
+| Google Drive folder empty | `Alt+F10` remounts it (`gdrive status` shows why it stopped) |
 
 ---
 
@@ -714,6 +714,7 @@ repo inside WSL, because of the symlinks). kitty reads `linux.conf` or `macos.co
 | `vnc` | `.vnc/xstartup`, `.config/systemd/user/vncserver@.service` | TigerVNC session (i3) and a user unit to start it at boot: `systemctl --user enable --now vncserver@:1` + `loginctl enable-linger` |
 | `ssh` | `.ssh/config` | generic defaults (connection reuse, keepalive); includes `~/.ssh/config.local` |
 | `maint` | `.local/bin/pc-cleanup`, `pc-cleanup.timer` | monthly cleanup of unused Docker data, with a notification; `systemctl --user enable --now pc-cleanup.timer` |
+| `gdrive` | `rclone-gdrive.service`, `rclone-shared.service`, `.local/bin/gdrive` | Google Drive at `~/GoogleDrive` (full VFS cache, memory-capped), plus the shared drive when `~/.config/rclone/shared-drive.env` exists: `systemctl --user enable --now rclone-gdrive rclone-shared` |
 | `pdf` | `.local/bin/pdf` | open PDFs in zathura on the screen you're looking at (desk or VNC); without arguments a fuzzy picker (`Ctrl+a p`) |
 | `clip` | `.local/bin/clip`, `shot`, `.config/greenclip.toml` | one clipboard for both X displays (desk and VNC), used by tmux, nvim, the shell; `shot` screenshot → clipboard; clipboard history settings (daemon on the desk only) |
 | `keys` | `.local/bin/keys`, `keys-log` | key cheat sheet (`Alt+/`, `Ctrl+a /`) and usage counting (`keys stats`) |
@@ -742,7 +743,7 @@ This repo is public, so anything personal lives next to it, not in it:
 |---|---|---|
 | `~/.gitconfig.local` | git name and e-mail | `install.sh` (template) |
 | `~/.config/VimCommander/config.json` | VimCommander settings + session state (open folders, history) | `install.sh`, from `config.example.json` |
-| `~/.config/rclone/shared-drive.env` | optional shared Google Drive: `SHARED_DRIVE_ID`, `SHARED_MOUNT`, `SHARED_NAME` | you |
+| `~/.config/rclone/shared-drive.env` | optional shared Google Drive for `rclone-shared.service`: `SHARED_DRIVE_ID`, `SHARED_MOUNT`, `SHARED_NAME` | you |
 | `~/.config/rclone/rclone.conf` | Google tokens | `rclone config` |
 | `~/.ssh/config.local` | your SSH hosts | `install.sh` (commented template) |
 | `~/.vnc/passwd` | VNC password | `vncpasswd` |

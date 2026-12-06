@@ -16,7 +16,6 @@ workspaces, Obsidian overlay. Reload after edits with `Alt + Shift + C`.
 | `scripts/monitors.sh` | xrandr layout VGA → DP → LVDS (left to right) at login; links nouveau PRIME provider, detects output names |
 | `scripts/rofi-bluetooth.sh` | rofi Bluetooth menu |
 | `scripts/toggle-kbd.py` | toggle keyboard layout us ↔ ua (XKB) |
-| `scripts/mount-gdrive.sh` | rclone mount of `~/GoogleDrive`, plus an optional shared drive from `~/.config/rclone/shared-drive.env` |
 
 ## Look
 
@@ -28,8 +27,8 @@ workspaces, Obsidian overlay. Reload after edits with `Alt + Shift + C`.
 ## Startup
 
 Keyboard layouts `us,ua` (Super+Space toggles), `dex` autostart, monitors/autorandr,
-`xss-lock` + `i3lock`, `nm-applet`, `dunst`, `picom`, `feh`, rclone mount of
-`gdrive:` at `~/GoogleDrive`.
+`xss-lock` + `i3lock`, `nm-applet`, `dunst`, `picom`, `feh`. Google Drive is
+mounted by systemd, not i3 (`gdrive` package).
 
 ## Keybindings
 
@@ -53,7 +52,7 @@ Keyboard layouts `us,ua` (Super+Space toggles), `dex` autostart, monitors/autora
 | `Alt + \`` | toggle layout us ↔ ua |
 | `Alt + Shift + S` | screenshot area + arrows → clipboard (`shot`) |
 | `Alt + Shift + X` | lock screen |
-| `Alt + F9` / `F10` | unmount / mount Google Drive |
+| `Alt + F9` / `F10` | unmount / mount Google Drive (`gdrive unmount` / `gdrive mount`) |
 | `Alt + Shift + Q` | close window |
 
 In the project picker: running tmux sessions are listed first (`● name`, Enter
