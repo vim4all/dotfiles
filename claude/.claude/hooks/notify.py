@@ -17,10 +17,12 @@ Each event also records the session's state for the i3 bar
          "done" — turn finished, waiting for the next prompt
          "busy" — working
 """
+import contextlib
 import json
 import os
 import subprocess
 import sys
+import tempfile
 import time
 
 STATUS_DIR = os.path.expanduser("~/.cache/claude-status")
@@ -107,12 +109,17 @@ def set_state(state: str, cwd: str) -> None:
     if not session:
         return
     os.makedirs(STATUS_DIR, exist_ok=True)
-    tmp = path + ".tmp"
-    with open(tmp, "w") as f:
-        json.dump({"session": session, "pane": os.environ["TMUX_PANE"],
-                   "project": os.path.basename(cwd.rstrip("/")),
-                   "state": state, "since": int(time.time())}, f)
-    os.replace(tmp, path)
+    # Own temp name per writer: parallel tool calls fire several hooks at once
+    fd, tmp = tempfile.mkstemp(dir=STATUS_DIR, suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w") as f:
+            json.dump({"session": session, "pane": os.environ["TMUX_PANE"],
+                       "project": os.path.basename(cwd.rstrip("/")),
+                       "state": state, "since": int(time.time())}, f)
+        os.replace(tmp, path)
+    except OSError:
+        with contextlib.suppress(OSError):
+            os.unlink(tmp)
 
 
 def main() -> None:
