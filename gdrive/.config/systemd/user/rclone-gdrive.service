@@ -1,0 +1,26 @@
+[Unit]
+Description=Google Drive (rclone mount at ~/GoogleDrive)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=notify
+# Clear a stale FUSE mount left by a killed rclone (else mkdir fails forever)
+ExecStartPre=-/bin/fusermount -uz %h/GoogleDrive
+ExecStartPre=/bin/mkdir -p %h/GoogleDrive
+ExecStart=%h/.local/bin/rclone mount gdrive: %h/GoogleDrive \
+  --vfs-cache-mode full --vfs-cache-max-size 20G \
+  --dir-cache-time 1h --poll-interval 1m \
+  --vfs-read-chunk-size 32M --buffer-size 16M \
+  --drive-pacer-min-sleep 10ms --drive-pacer-burst 200 \
+  --log-file %h/.cache/rclone/mount.log --log-level NOTICE
+ExecStop=/bin/fusermount -uz %h/GoogleDrive
+Restart=on-failure
+RestartSec=15
+# Cap memory: --buffer-size is per open file, so many open files once ate
+# enough RAM to freeze the system (2026-11-02). Throttle at 2G, kill at 3G.
+MemoryHigh=2G
+MemoryMax=3G
+
+[Install]
+WantedBy=default.target
