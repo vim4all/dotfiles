@@ -25,6 +25,7 @@ import json
 import math
 import os
 import select
+import shlex
 import shutil
 import signal
 import subprocess
@@ -97,9 +98,22 @@ def load_settings() -> Settings:
         with open(SETTINGS_FILE) as f:
             raw = json.load(f)
         names = {f.name for f in fields(Settings)}
-        return Settings(**{k: v for k, v in raw.items() if k in names})
+        cfg = Settings(**{k: v for k, v in raw.items() if k in names})
     except (OSError, ValueError, TypeError):
         return Settings()
+    # A hand-edited file must not break the timer (every: 0 → ZeroDivisionError):
+    # numbers are clamped to the start screen's limits, bools coerced
+    default = Settings()
+    for attr, _, lo, hi, _ in _FIELDS:
+        v = getattr(cfg, attr)
+        if isinstance(getattr(default, attr), bool):
+            setattr(cfg, attr, bool(v))
+        else:
+            try:
+                setattr(cfg, attr, min(max(int(v), lo), hi))
+            except (TypeError, ValueError):
+                setattr(cfg, attr, getattr(default, attr))
+    return cfg
 
 
 def save_settings(cfg: Settings) -> None:
@@ -128,13 +142,14 @@ def history(first: dt.date) -> dict:
                 p = line.rstrip("\n").split("\t")
                 if len(p) < 5 or p[1] != "work":
                     continue
-                try:
+                try:   # a truncated or hand-edited line is skipped, not fatal
                     day = dt.datetime.fromisoformat(p[0]).date()
+                    secs = int(p[3])
                 except ValueError:
                     continue
                 if day in out:
                     out[day][0] += p[4] == "done"
-                    out[day][1] += int(p[3])
+                    out[day][1] += secs
     except OSError:
         pass
     return out
@@ -766,7 +781,7 @@ def session_ok() -> bool:
 def spawn(now: bool) -> None:
     session_ok()
     tmux("new-session", "-d", "-s", SESSION, "-x", "64", "-y", "22",
-         f"python3 {SELF} ui" + (" --now" if now else ""))
+         f"python3 {shlex.quote(SELF)} ui" + (" --now" if now else ""))
     tmux("set-option", "-t", SESSION, "detach-on-destroy", "on")
 
 
