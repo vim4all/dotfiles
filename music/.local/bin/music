@@ -7,17 +7,20 @@
 #   window "books": pine (Audiobookshelf; listening position syncs with the phone)
 MUSIC_DIR="${MUSIC_DIR:-$HOME/disk_d/MUSIC}"
 S=music
-# Run a program in a pane; if it is missing or fails, say so and keep the pane open
+# Shell command for a pane: run a program; if it is missing or fails, say so and
+# keep the pane open. Every word is quoted (%q), so paths with spaces survive.
 #   run PROGRAM [ARGS]
 run() {
-  printf 'sh -c "if command -v %s >/dev/null; then %s || { echo; echo %s exited with an error; read _; };
-    else echo %s is missing, run ~/dotfiles/install.sh --deps; read _; fi"' "$1" "$*" "$1" "$1"
+  local p cmd
+  p=$(printf %q "$1"); cmd=$(printf '%q ' "$@")
+  printf 'if command -v %s >/dev/null; then %s|| { echo; echo %s exited with an error; read _; }; else echo %s is missing, run ~/dotfiles/install.sh --deps; read _; fi' \
+    "$p" "$cmd" "$p" "$p"
 }
 
 # Inside tmux: show it as a popup over the current window (q or Ctrl+a a hides it),
 # like the lazygit / vifm popups, instead of switching this terminal to it
 if [ -n "$TMUX" ]; then
-  exec tmux display-popup -E -w 90% -h 90% "env -u TMUX $(printf %q "$0") $*"
+  exec tmux display-popup -E -w 90% -h 90% "env -u TMUX $(printf '%q ' "$0" "$@")"
 fi
 
 if ! tmux has-session -t "=$S" 2>/dev/null; then
