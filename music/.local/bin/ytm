@@ -60,7 +60,7 @@ def download(url, dest, log):
            "-x", "--audio-format", "mp3", "--audio-quality", "0",
            "--write-thumbnail", "--convert-thumbnails", "jpg", "--write-info-json",
            "-o", "%(id)s.%(ext)s", "-o", "infojson:%(id)s", "-o", "thumbnail:%(id)s",
-           "-P", dest, url]
+           "-P", dest, "--", url]   # "--": typed text is never taken as an option (--exec)
     log.write(f"\n=== {time.strftime('%F %T')} {url}\n"); log.flush()
     return subprocess.run(cmd, stdout=log, stderr=subprocess.STDOUT).returncode == 0
 
@@ -133,6 +133,42 @@ def free_name(rel):
     return cand
 
 
+def _read_cache(fm):
+    try:
+        with open(fm.CACHE, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+_MISSING = object()
+
+
+def cache_get(fm, key):
+    """The cached Deezer/iTunes match for key (None = looked up, no match), _MISSING if never looked up."""
+    return _read_cache(fm).get(key, _MISSING)
+
+
+def cache_put(fm, key, value):
+    """Add one entry to fetch_metadata's cache: under a lock (the library's
+    fetch_metadata.py may write it at the same time), re-read, and replace the
+    file atomically, so a crash halfway never leaves a truncated cache."""
+    os.makedirs(fm.LOGDIR, exist_ok=True)
+    with open(fm.CACHE + ".lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        cache = _read_cache(fm)
+        cache[key] = value
+        fd, tmp = tempfile.mkstemp(dir=os.path.dirname(fm.CACHE), suffix=".tmp")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                json.dump(cache, f, ensure_ascii=False, indent=1)
+            os.replace(tmp, fm.CACHE)
+        except BaseException:
+            if os.path.exists(tmp):
+                os.unlink(tmp)
+            raise
+
+
 def tag(path, name, info, thumb, fm):
     """Artist/title from the name; the rest from Deezer/iTunes, else from YouTube. Returns the match source."""
     from mutagen.easyid3 import EasyID3
@@ -146,13 +182,11 @@ def tag(path, name, info, thumb, fm):
     e = EasyID3()
     e["artist"], e["title"] = artist, title
 
-    cache = json.load(open(fm.CACHE, encoding="utf-8")) if os.path.exists(fm.CACHE) else {}
     key = f"{artist} - {title}"
-    if key not in cache:
-        cache[key] = fm.lookup(artist, title, "")
-        os.makedirs(fm.LOGDIR, exist_ok=True)
-        json.dump(cache, open(fm.CACHE, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
-    m = cache[key]
+    m = cache_get(fm, key)
+    if m is _MISSING:
+        m = fm.lookup(artist, title, "")
+        cache_put(fm, key, m)
     if m:
         for k in fm.FIELDS:
             if m.get(k):
