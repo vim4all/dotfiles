@@ -35,47 +35,72 @@ if [ "$DEPS" = 1 ]; then
     curl -L https://sw.kovidgoyal.net/kitty/installer.sh | sh /dev/stdin launch=n
     mkdir -p ~/.local/bin && ln -sf ~/.local/kitty.app/bin/kitty ~/.local/kitty.app/bin/kitten ~/.local/bin/
   fi
-  if ! command -v delta >/dev/null; then   # git pager; not in Ubuntu 22.04's apt
-    v=$(curl -fsSL https://api.github.com/repos/dandavison/delta/releases/latest | sed -n 's/.*"tag_name": "\(.*\)".*/\1/p')
-    curl -fsSL "https://github.com/dandavison/delta/releases/download/$v/delta-$v-x86_64-unknown-linux-musl.tar.gz" \
-      | tar xz -C /tmp && install -m755 "/tmp/delta-$v-x86_64-unknown-linux-musl/delta" ~/.local/bin/delta
+  # Tools not in 22.04's apt (or too old there): pinned versions, checked
+  # against these sha256 sums, so every machine gets the same, untampered
+  # binary. To update one: bump the version, download it, put its sha256 here.
+  fetch() { # URL SHA256 DIR — download into DIR (a new temp dir) and verify
+    local f="$3/${1##*/}"
+    curl -fsSL -o "$f" "$1" && echo "$2  $f" | sha256sum -c --quiet - ||
+      { echo "install.sh: download or checksum failed: $1" >&2; return 1; }
+  }
+  gh=https://github.com
+  mkdir -p ~/.local/bin
+  # delta 0.20.1: git pager
+  if ! command -v delta >/dev/null; then
+    d=$(mktemp -d)
+    fetch "$gh/dandavison/delta/releases/download/0.20.1/delta-0.20.1-x86_64-unknown-linux-musl.tar.gz" \
+      69dcb4043f55c29118f408c6efd30115e0a4e0a6709253343b8c8fa814ab4a31 "$d" &&
+      tar xzf "$d"/*.tar.gz -C "$d" && install -m755 "$d"/delta-*/delta ~/.local/bin/delta
+    rm -rf "$d"
   fi
-  # fzf: 22.04's apt has 0.29; tmux-sessionx (prefix C-o) needs --scrollbar/--border-label/focus (≥0.36)
-  if ! fzf --scrollbar x --filter x </dev/null >/dev/null 2>&1; then
-    v=$(curl -fsSL https://api.github.com/repos/junegunn/fzf/releases/latest | sed -n 's/.*"tag_name": "v\{0,1\}\([^"]*\)".*/\1/p')
-    mkdir -p ~/.local/bin
-    curl -fsSL "https://github.com/junegunn/fzf/releases/download/v$v/fzf-$v-linux_amd64.tar.gz" | tar xz -C ~/.local/bin fzf
+  # fzf 0.75.0: 22.04's apt has 0.29; tmux-sessionx (prefix C-o) needs ≥0.36.
+  # Probe: an old fzf exits 2 (unknown --scrollbar); 1 only means "no match"
+  fzf_new() { local rc=0; fzf --scrollbar x --filter x </dev/null >/dev/null 2>&1 || rc=$?; [ "$rc" -le 1 ]; }
+  if ! command -v fzf >/dev/null || ! fzf_new; then
+    d=$(mktemp -d)
+    fetch "$gh/junegunn/fzf/releases/download/v0.75.0/fzf-0.75.0-linux_amd64.tar.gz" \
+      0d6640f83582d991cf429754baad64b07e3a4e439a6019670f4b91da1314141c "$d" &&
+      tar xzf "$d"/*.tar.gz -C ~/.local/bin fzf
+    rm -rf "$d"
   fi
+  # yt-dlp: not pinned on purpose, YouTube breaks old versions within weeks;
+  # it updates itself (yt-dlp -U; ytm does it when a download fails)
   if ! command -v yt-dlp >/dev/null; then   # ytm (music package); apt's youtube-dl no longer works with YouTube
-    mkdir -p ~/.local/bin
     # yt-dlp_linux: standalone, brings its own Python (the plain zipapp needs Python 3.11+, 22.04 has 3.10)
     curl -fsSL -o ~/.local/bin/yt-dlp https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_linux
     chmod +x ~/.local/bin/yt-dlp   # updates itself: yt-dlp -U (ytm does it when a download fails)
   fi
-  if ! command -v gitleaks >/dev/null; then   # pre-commit secret scan; not in 22.04's apt
-    v=$(curl -fsSL https://api.github.com/repos/gitleaks/gitleaks/releases/latest | sed -n 's/.*"tag_name": "v\(.*\)".*/\1/p')
-    mkdir -p ~/.local/bin
-    curl -fsSL "https://github.com/gitleaks/gitleaks/releases/download/v$v/gitleaks_${v}_linux_x64.tar.gz" \
-      | tar xz -C ~/.local/bin gitleaks
-  fi
-  if [ ! -x ~/.local/bin/zoxide ]; then   # 22.04's apt has 0.4.3 (no --exclude, VimCommander's :z failed)
-    v=$(curl -fsSL https://api.github.com/repos/ajeetdsouza/zoxide/releases/latest | sed -n 's/.*"tag_name": "v\(.*\)".*/\1/p')
+  # gitleaks 8.30.1: pre-commit secret scan
+  if ! command -v gitleaks >/dev/null; then
     d=$(mktemp -d)
-    curl -fsSL "https://github.com/ajeetdsouza/zoxide/releases/download/v$v/zoxide-$v-x86_64-unknown-linux-musl.tar.gz" \
-      | tar xz -C "$d" && install -m755 "$d/zoxide" ~/.local/bin/zoxide &&
+    fetch "$gh/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz" \
+      551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb "$d" &&
+      tar xzf "$d"/*.tar.gz -C ~/.local/bin gitleaks
+    rm -rf "$d"
+  fi
+  # zoxide 0.10.0: 22.04's apt has 0.4.3 (no --exclude, VimCommander's :z failed)
+  if [ ! -x ~/.local/bin/zoxide ]; then
+    d=$(mktemp -d)
+    fetch "$gh/ajeetdsouza/zoxide/releases/download/v0.10.0/zoxide-0.10.0-x86_64-unknown-linux-musl.tar.gz" \
+      2d93385b99f3e82cf2701609a1bffcad863fbeb75aa3fe7eb6be4d29be68b1ae "$d" &&
+      tar xzf "$d"/*.tar.gz -C "$d" && install -m755 "$d/zoxide" ~/.local/bin/zoxide &&
       install -Dm644 "$d/completions/zoxide.bash" ~/.local/share/bash-completion/completions/zoxide
     rm -rf "$d"
   fi
-  if [ ! -x ~/.local/bin/greenclip ]; then   # clipboard history (Alt+Shift+V); not in apt
-    mkdir -p ~/.local/bin
-    curl -fsSL -o ~/.local/bin/greenclip https://github.com/erebe/greenclip/releases/latest/download/greenclip &&
-      chmod 755 ~/.local/bin/greenclip
-  fi
-  if [ ! -x ~/.local/bin/pine ]; then   # Audiobookshelf terminal client (music package); not in apt
-    v=$(curl -fsSL https://api.github.com/repos/Thelost77/pine/releases/latest | sed -n 's/.*"tag_name": "\(.*\)".*/\1/p')
+  # greenclip v4.2: clipboard history (Alt+Shift+V)
+  if [ ! -x ~/.local/bin/greenclip ]; then
     d=$(mktemp -d)
-    curl -fsSL "https://github.com/Thelost77/pine/releases/download/$v/pine_${v}_linux_amd64.tar.gz" \
-      | tar xz -C "$d" && install -Dm755 "$d/pine" ~/.local/bin/pine
+    fetch "$gh/erebe/greenclip/releases/download/v4.2/greenclip" \
+      80b189fc9ce2e0a56e33be642875f5c3fb53647465f8024a541621307a6a290f "$d" &&
+      install -m755 "$d/greenclip" ~/.local/bin/greenclip
+    rm -rf "$d"
+  fi
+  # pine v0.12.0: Audiobookshelf terminal client (music package)
+  if [ ! -x ~/.local/bin/pine ]; then
+    d=$(mktemp -d)
+    fetch "$gh/Thelost77/pine/releases/download/v0.12.0/pine_v0.12.0_linux_amd64.tar.gz" \
+      7dda476332e4b939fed29735dc5551ef7cad8410dc53074ef99385e25c633176 "$d" &&
+      tar xzf "$d"/*.tar.gz -C "$d" && install -Dm755 "$d/pine" ~/.local/bin/pine
     rm -rf "$d"
   fi
   [ -d ~/.tmux/plugins/tpm ] || git clone https://github.com/tmux-plugins/tpm ~/.tmux/plugins/tpm
