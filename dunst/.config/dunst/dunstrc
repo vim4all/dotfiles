@@ -43,7 +43,7 @@
     corner_radius = 6
     startup_notification = false
 
-# No [shortcuts]: close / history / close all are i3 keys (Super+BackSpace,
+# No [shortcuts]: close / history / close all are i3 keys (Alt+BackSpace,
 # with Shift / Ctrl) calling dunstctl, so no global Ctrl grabs here.
 
 [urgency_low]

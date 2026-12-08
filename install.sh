@@ -136,6 +136,7 @@ if [ ! -f "$HOME/.gitconfig.local" ]; then
   printf '[user]\n\tname = %s\n\temail = %s\n' "$(whoami)" "you@example.com" > "$HOME/.gitconfig.local"
   echo "created ~/.gitconfig.local — put your git name and e-mail there"
 fi
+chmod 600 "$HOME/.gitconfig.local"   # name + e-mail: not for other users
 # ssh refuses a group-writable config; git doesn't keep file modes
 chmod 600 ssh/.ssh/config
 mkdir -p ~/.ssh/sockets && chmod 700 ~/.ssh ~/.ssh/sockets

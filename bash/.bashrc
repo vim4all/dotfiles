@@ -243,15 +243,16 @@ alias dev-gemini-full="bash $HOME/.config/tmux_workspaces/dev_gemini_full.sh"
 alias dev-open="bash $HOME/.config/tmux_workspaces/dev_open.sh"
 alias dev-open-full="bash $HOME/.config/tmux_workspaces/dev_open_full.sh"
 alias dev-plain="bash $HOME/.config/tmux_workspaces/dev_plain.sh"
-# TigerVNC desktop :1 at 30 fps (FrameRate can't be changed at runtime; default 60)
-alias vnc-start='vncserver :1 -FrameRate 30'
+# TigerVNC desktop :1 runs as a user unit (vnc package); restart it after
+# changing ~/.vnc/config or xstartup
+alias vnc-restart='systemctl --user restart vncserver@:1'
 alias claude-notes='claude --add-dir ~/Documents/RemoteKnowledgeBase'   # Claude with Obsidian vault access
 
 # kitty: remote hosts don't know TERM=xterm-kitty — use a generic one over ssh
 [ "$TERM" = "xterm-kitty" ] && alias ssh='TERM=xterm-256color ssh'
 
 # ── Project picker in the terminal ─────────────────────────────────────────────
-# `dev` = Super+P for the terminal (fzf): attach a session or start dev-claude.
+# `dev` = Alt+P for the terminal (fzf): attach a session or start dev-claude.
 # An SSH login (e.g. iSH on the phone) opens it straight away; Esc → plain shell.
 # Skip it once with: ssh -t host 'DEV_NO_PICKER=1 bash -l'
 alias dev='bash ~/.config/i3/scripts/dev-picker.sh --tty'
