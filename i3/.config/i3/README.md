@@ -16,6 +16,7 @@ workspaces, Obsidian overlay. Reload after edits with `Alt + Shift + C`.
 | `scripts/monitors.sh` | xrandr layout VGA → DP → LVDS (left to right) at login; links nouveau PRIME provider, detects output names |
 | `scripts/rofi-bluetooth.sh` | rofi Bluetooth menu |
 | `scripts/toggle-kbd.py` | toggle keyboard layout us ↔ ua (XKB) |
+| `scripts/lock.sh` | i3lock with notifications paused (xss-lock and `Alt + Shift + X`) |
 | `scripts/xkb.py` | raw XKB requests shared by `toggle-kbd.py` and `i3status-bt.py` |
 
 ## Look

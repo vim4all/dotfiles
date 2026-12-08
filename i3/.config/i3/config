@@ -58,12 +58,15 @@ hide_edge_borders none
 
 # ── Startup ───────────────────────────────────────────────────────────────────
 # Super+Space, not Alt+Shift: XKB would flip the layout on every $mod+Shift key
+# /etc/default/keyboard (system/setup.sh) covers the desk X server, but TigerVNC's
+# :1 never reads it, so the layout is also set here for both
 exec --no-startup-id setxkbmap us,ua -option -option grp:win_space_toggle
 exec --no-startup-id dex --autostart --environment i3
 exec --no-startup-id ~/.config/i3/scripts/monitors.sh
-# Lock after 10 min idle (X screensaver → xss-lock → i3lock) and on suspend
+# Lock after 10 min idle (X screensaver → xss-lock → i3lock) and on suspend;
+# lock.sh pauses dunst while locked so notifications don't show on the lock screen
 exec --no-startup-id xset s 600 600
-exec --no-startup-id xss-lock --transfer-sleep-lock -- i3lock --color=1e1e2e --nofork
+exec --no-startup-id xss-lock --transfer-sleep-lock -- ~/.config/i3/scripts/lock.sh
 exec --no-startup-id nm-applet
 exec --no-startup-id dunst
 exec --no-startup-id sh -c '[ "$DISPLAY" = ":1" ] || picom --daemon'
@@ -85,7 +88,7 @@ tiling_drag modifier titlebar
 focus_follows_mouse no
 
 # ── Workspaces ────────────────────────────────────────────────────────────────
-# Fixed map: 1-3 development, 4+ everything else. Win+N still works by number.
+# Fixed map: 1-3 development, 4+ everything else. Alt+N still works by number.
 set $ws1  "1: dev"
 set $ws2  "2: dev"
 set $ws3  "3: ref"
@@ -115,7 +118,7 @@ workspace $ws7 output $mon_main
 # monitoring / utilities (btop, lazydocker …)
 workspace $ws10 output $mon_laptop
 
-# Win+N on the workspace you're already on jumps back to the previous one
+# Alt+N on the workspace you're already on jumps back to the previous one
 workspace_auto_back_and_forth yes
 #: Back to the previous workspace
 bindsym $mod+Escape workspace back_and_forth
@@ -165,7 +168,7 @@ bindsym $mod+n exec --no-startup-id ~/.config/i3/scripts/quick-capture.sh
 bindsym $mod+c exec --no-startup-id ~/.local/bin/vimcommander
 
 #: Lock screen
-bindsym $mod+Shift+x exec --no-startup-id i3lock --color=1e1e2e
+bindsym $mod+Shift+x exec --no-startup-id ~/.config/i3/scripts/lock.sh
 #: Bluetooth menu
 bindsym $mod+F8       exec --no-startup-id ~/.config/i3/scripts/rofi-bluetooth.sh
 #: Toggle keyboard layout
@@ -173,7 +176,7 @@ bindsym $mod+grave    exec --no-startup-id ~/.config/i3/scripts/toggle-kbd.py
 #: Screenshot: area + arrows/marks -> clipboard (image) and PRIMARY (path)
 bindsym $mod+Shift+s     exec --no-startup-id ~/.local/bin/shot
 # Re-apply the monitor layout after plugging monitors in or out (F7 = the
-# ThinkPad's display key; Super+F-keys are the system row: F7 monitors,
+# ThinkPad's display key; Alt+F-keys are the system row: F7 monitors,
 # F8 Bluetooth, F9/F10 Google Drive)
 #: Re-apply monitor layout
 bindsym $mod+F7 exec --no-startup-id ~/.config/i3/scripts/monitors.sh
