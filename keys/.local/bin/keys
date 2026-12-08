@@ -12,7 +12,8 @@
 
 Descriptions come from the configs: `#: text` on the line above an i3
 bindsym, `bind-key -N "text"` in tmux. Usage goes to
-~/.local/state/keys/usage.log, one line per key press: <epoch> <src> <id>.
+~/.local/state/keys/usage.log, one line per key press: <epoch> <src> <id>;
+presses older than 90 days are folded into one count line per key.
 """
 import fcntl, hashlib, json, os, re, shlex, socket, struct, subprocess, sys, tempfile, time
 from collections import Counter
@@ -119,12 +120,15 @@ def auto_i3_desc(cmd):
 def i3_log():
     """Append every i3 binding press to LOG. One instance per i3 (flock)."""
     os.makedirs(STATE, exist_ok=True)
-    sock = os.environ.get('I3SOCK') or os.environ.get('DISPLAY', 'x')
-    lock = open(os.path.join(STATE, 'i3-' + hashlib.md5(sock.encode()).hexdigest()[:8] + '.lock'), 'w')
+    # One lock per X display (:0 desk, :1 VNC): I3SOCK holds i3's PID, so a
+    # lock named after it left a new file behind at every login
+    disp = os.environ.get('DISPLAY', 'x')
+    lock = open(os.path.join(STATE, 'i3-' + hashlib.md5(disp.encode()).hexdigest()[:8] + '.lock'), 'w')
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError:
         return                                     # already running for this i3
+    compact_log()
     # Talk to the i3 IPC socket directly: piping `i3-msg -m` buffers its output
     path = os.environ.get('I3SOCK') or subprocess.run(
         ['i3', '--get-socketpath'], capture_output=True, text=True).stdout.strip()
@@ -222,38 +226,89 @@ def tmux_wrap():
         key = unescape_key(k)
         note = notes[table].get(key)
         n = ' -N ' + json.dumps(note) if note else ''
-        log = f'run-shell -b "{LOGGER} tmux {key_token(table + "/" + key)}" \\; '
+        # tmux passes the press time (#{client_activity}), so keys-log needn't fork `date`
+        log = f'run-shell -b "{LOGGER} #{{client_activity}} tmux {key_token(table + "/" + key)}" \\; '
         lines.append(f'bind-key {flags}-T {table}{n} {k} {log}{cmd}')
     if not lines:
         return
     with tempfile.NamedTemporaryFile('w', suffix='.tmux', delete=False) as f:
         f.write('\n'.join(lines) + '\n')
-    r = subprocess.run(['tmux', 'source-file', f.name], capture_output=True, text=True)
+    try:
+        r = subprocess.run(['tmux', 'source-file', f.name], capture_output=True, text=True)
+    finally:
+        os.unlink(f.name)
     if r.returncode:
         tmux('display-message', 'keys tmux-wrap failed: ' + (r.stderr or r.stdout).strip()[:200])
         print(r.stderr or r.stdout, file=sys.stderr)
-    os.unlink(f.name)
 
 
 # ── usage ─────────────────────────────────────────────────────────────────────
+# LOG lines: `<epoch> <src> <id>`, one per press. compact_log() folds presses
+# older than KEEP_DAYS into `<last epoch> <src> <id> <count>` lines, headed by
+# `#first <epoch>` (when counting began), so the file stops growing ~15 KB a day.
+KEEP_DAYS = 90
+
+
 def read_log(days=None):
     cnt, last, first = Counter(), {}, None
     since = time.time() - days * 86400 if days else 0
     try:
         for line in open(LOG):
             p = line.split()
-            if len(p) != 3 or not p[0].isdigit():
+            if len(p) == 2 and p[0] == '#first' and p[1].isdigit():
+                first = int(p[1])
+                continue
+            if len(p) not in (3, 4) or not p[0].isdigit() or (len(p) == 4 and not p[3].isdigit()):
                 continue
             t = int(p[0])
             first = t if first is None else first
-            if t < since:
+            if t < since:            # a folded line counts while its last press is in range
                 continue
             k = (p[1], token_key(p[2]))
-            cnt[k] += 1
-            last[k] = t
+            cnt[k] += int(p[3]) if len(p) == 4 else 1
+            last[k] = max(last.get(k, 0), t)
     except OSError:
         pass
     return cnt, last, first
+
+
+def compact_log():
+    """Fold presses older than KEEP_DAYS into one count line per key. Cheap
+    no-op unless the oldest single press is a month past that (runs at i3 start)."""
+    cut = time.time() - KEEP_DAYS * 86400
+    try:
+        with open(LOG) as f:
+            lines = f.readlines()
+    except OSError:
+        return
+    singles = [l for l in lines if len(l.split()) == 3 and l.split()[0].isdigit()]
+    if not singles or int(singles[0].split()[0]) > cut - 30 * 86400:
+        return
+    first, cnt, last, keep = None, Counter(), {}, []
+    for l in lines:
+        p = l.split()
+        if len(p) == 2 and p[0] == '#first' and p[1].isdigit():
+            first = int(p[1]); continue
+        if len(p) not in (3, 4) or not p[0].isdigit():
+            continue
+        t = int(p[0])
+        first = t if first is None else min(first, t)
+        n = int(p[3]) if len(p) == 4 and p[3].isdigit() else 1
+        if t >= cut and len(p) == 3:
+            keep.append(l)
+            continue
+        k = (p[1], p[2])
+        cnt[k] += n
+        last[k] = max(last.get(k, 0), t)
+    out = [f'#first {first}\n'] + [f'{last[k]} {k[0]} {k[1]} {cnt[k]}\n'
+                                   for k in sorted(cnt, key=lambda k: last[k])] + keep
+    tmp = LOG + '.tmp'
+    with open(tmp, 'w') as f:
+        f.writelines(out)
+        # presses appended by keys-log while this ran
+        with open(LOG) as cur:
+            f.writelines(cur.readlines()[len(lines):])
+    os.replace(tmp, LOG)
 
 
 def all_bindings(tmux_first=False):
@@ -330,7 +385,10 @@ def shell_stats(days):
             t = int(l[1:])
         elif l and t >= since:
             cmds.append(l)
-    rc = open(HOME + '/.bashrc').read()
+    try:
+        rc = open(HOME + '/.bashrc').read()
+    except OSError:
+        rc = ''
     # aliases that just add flags to the same command (ls='ls --color') aren't habits
     names = {n for n, v in re.findall(r'^\s*(?:command -v \S+ >/dev/null \|\| )?alias\s+([\w.-]+)=[\'"]?(\S+)', rc, re.M)
              if v.split('=')[-1] != n}
@@ -357,7 +415,12 @@ def shell_stats(days):
 
 def stats(args):
     unused = '-u' in args
-    days = int(args[args.index('-d') + 1]) if '-d' in args else None
+    days = None
+    if '-d' in args:
+        i = args.index('-d') + 1
+        if i >= len(args) or not args[i].isdigit() or int(args[i]) < 1:
+            sys.exit('keys stats: -d needs a number of days, e.g. keys stats -d 30')
+        days = int(args[i])
     cnt, last, first = read_log(days)
     if not first:
         print('Nothing counted yet: key presses are recorded from now on.')

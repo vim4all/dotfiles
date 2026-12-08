@@ -1,5 +1,11 @@
 #!/bin/sh
-# Called by tmux on every bound key press (see `keys tmux-wrap`): <epoch> <src> <id>
+# Called by tmux on every bound key press (see `keys tmux-wrap`):
+#   keys-log <epoch> <src> <id>    tmux passes #{client_activity} as the epoch
+#   keys-log <src> <id>            bindings wrapped before that (until tmux restarts)
 d="${XDG_STATE_HOME:-$HOME/.local/state}/keys"
 [ -d "$d" ] || mkdir -p "$d"
-echo "$(date +%s) $1 $2" >> "$d/usage.log"
+case $# in
+  3) t=$1; shift; case $t in ''|*[!0-9]*|0) t=$(date +%s) ;; esac ;;
+  *) t=$(date +%s) ;;
+esac
+echo "$t $1 $2" >> "$d/usage.log"

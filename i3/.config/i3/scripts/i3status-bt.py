@@ -22,7 +22,8 @@ import threading
 import time
 
 from Xlib import display as Xdisplay
-from Xlib.protocol import rq
+
+import xkb   # scripts/xkb.py, next to this file
 
 BT_SCRIPT = os.path.expanduser("~/.config/i3/scripts/rofi-bluetooth.sh")
 KBD_TOGGLE = os.path.expanduser("~/.config/i3/scripts/toggle-kbd.py")
@@ -32,34 +33,7 @@ POM = os.path.expanduser("~/.config/tmux_workspaces/pom.py")
 POM_STATE = os.path.expanduser("~/.cache/pom/state.json")
 
 
-# ── XKB protocol helpers ──────────────────────────────────────────────────────
-
-class _XkbUseExtension(rq.ReplyRequest):
-    _request = rq.Struct(
-        rq.Card8('opcode'), rq.Opcode(0), rq.RequestLength(),
-        rq.Card16('wanted_major'), rq.Card16('wanted_minor'),
-    )
-    _reply = rq.Struct(
-        rq.ReplyCode(), rq.Card8('supported'), rq.Card16('sequence_number'),
-        rq.ReplyLength(), rq.Card16('server_major'), rq.Card16('server_minor'),
-        rq.Pad(20),
-    )
-
-
-class _XkbGetState(rq.ReplyRequest):
-    _request = rq.Struct(
-        rq.Card8('opcode'), rq.Opcode(4), rq.RequestLength(),
-        rq.Card16('device_spec'), rq.Pad(2),
-    )
-    _reply = rq.Struct(
-        rq.ReplyCode(), rq.Card8('device_id'), rq.Card16('sequence_number'),
-        rq.ReplyLength(), rq.Card8('mods'), rq.Card8('base_mods'),
-        rq.Card8('latched_mods'), rq.Card8('locked_mods'),
-        rq.Card8('group'), rq.Card8('locked_group'),
-        rq.Int16('base_group'), rq.Int16('latched_group'),
-        rq.Card8('compat_state'), rq.Pad(7),
-    )
-
+# ── XKB (scripts/xkb.py, shared with toggle-kbd.py) ───────────────────────────
 
 _xkb_d = None
 _xkb_op = None
@@ -70,16 +44,13 @@ def _xkb_init():
     if _xkb_d is not None:
         return
     d = Xdisplay.Display()
-    ext = d.query_extension('XKEYBOARD')
-    op = ext.major_opcode
-    _XkbUseExtension(d.display, opcode=op, wanted_major=1, wanted_minor=0)
+    _xkb_op = xkb.init(d)
     _xkb_d = d
-    _xkb_op = op
 
 
 def _xkb_group():
     _xkb_init()
-    return _XkbGetState(_xkb_d.display, opcode=_xkb_op, device_spec=0x0100).group
+    return xkb.group(_xkb_d, _xkb_op)
 
 
 # ── Status blocks ─────────────────────────────────────────────────────────────
