@@ -5,21 +5,10 @@
 set -euo pipefail
 [ "$(id -u)" = 0 ] || { echo "run it with sudo"; exit 1; }
 HERE="$(cd "$(dirname "$0")" && pwd)"
-DELTA=0.20.1
 step() { printf '\n\033[1;34m==\033[0m %s\n' "$*"; }
 
 step "Packages: zram-tools (compressed swap), ncdu (disk usage)"
 apt-get install -y -qq zram-tools ncdu >/dev/null
-
-step "delta $DELTA (git diffs; not in Ubuntu 22.04, static musl build from GitHub)"
-if ! delta --version 2>/dev/null | grep -q "$DELTA"; then
-    t="$(mktemp -d)"
-    curl -fsSL -o "$t/delta.deb" \
-        "https://github.com/dandavison/delta/releases/download/$DELTA/git-delta-musl_${DELTA}_amd64.deb"
-    dpkg -i "$t/delta.deb" >/dev/null
-    rm -rf "$t"
-fi
-delta --version
 
 step "Config files → /etc"
 for f in default/zramswap docker/daemon.json udev/rules.d/90-battery-charge-limit.rules \

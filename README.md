@@ -39,7 +39,7 @@ Then open tmux and press `Ctrl+a I` to install the tmux plugins, and log into i3
 | `./install.sh` | (re)link every package into `$HOME` |
 | `./install.sh i3 kitty` | link only these packages |
 | `./install.sh --deps` | install dependencies first |
-| `sudo system/setup.sh` | the `/etc` settings stow can't link: zram swap, battery limit, Docker and journal log caps, keyboard, delta |
+| `sudo system/setup.sh` | the `/etc` settings stow can't link: zram swap, battery limit, Docker and journal log caps, keyboard |
 | `./sync.sh` | pull this repo and the Windows / macOS ones next to it, check their keys still match ([three platforms](#three-platforms)) |
 
 It also creates the [local files](#local-never-committed) that are not in this public repo.
@@ -731,7 +731,7 @@ Files under `/etc` belong to root, so `system/setup.sh` copies them in (with `su
 | `etc/docker/daemon.json` | container logs max 3 × 10 MB |
 | `etc/systemd/journald.conf.d/size.conf` | system journal max 500 MB |
 
-It also installs `ncdu` and [delta](https://github.com/dandavison/delta) (not packaged for Ubuntu 22.04),
+It also installs `ncdu` (delta comes from `install.sh --deps`, as a pinned user binary),
 sets the keyboard default to `us,ua` + `Super+Space` (a Bluetooth keyboard that reconnects would otherwise
 come back as plain `us`) and keeps 2 snap revisions instead of 3.
 
