@@ -128,7 +128,8 @@ fi
 rm -f /tmp/stow-check.$$
 stow --restow --target="$HOME" "${PACKAGES[@]}"
 echo "linked: ${PACKAGES[*]}"
-systemctl --user daemon-reload 2>/dev/null || true   # pick up new or changed user units
+# pick up new or changed user units (login bus: the VNC session has its own, without systemd)
+DBUS_SESSION_BUS_ADDRESS="unix:path=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/bus" systemctl --user daemon-reload 2>/dev/null || true
 command -v batcat >/dev/null && batcat cache --build >/dev/null   # bat picks up the Catppuccin theme (delta has its own)
 
 # Pre-commit hook (gitleaks + private patterns) for this repo and the nvim submodule

@@ -6,14 +6,18 @@
 #   gdrive status    show both units
 units="rclone-gdrive.service"
 [ -f "$HOME/.config/rclone/shared-drive.env" ] && units="$units rclone-shared.service"
+# The VNC session (:1) runs i3 under its own dbus-run-session bus, where there
+# is no systemd; talk to the user manager on the login bus. notify-send keeps
+# the session bus, so the message shows on the screen the key was pressed on.
+sc() { DBUS_SESSION_BUS_ADDRESS="unix:path=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/bus" systemctl --user "$@"; }
 note() { notify-send -i drive-harddisk "Google Drive" "$1" 2>/dev/null; echo "gdrive: $1"; }
 
 case "${1:-status}" in
   mount)
-    if systemctl --user restart $units; then note "mounted"; else note "mount failed: journalctl --user -u rclone-gdrive"; exit 1; fi ;;
+    if sc restart $units; then note "mounted"; else note "mount failed: journalctl --user -u rclone-gdrive"; exit 1; fi ;;
   unmount|umount)
-    systemctl --user stop $units && note "unmounted" ;;
+    sc stop $units && note "unmounted" ;;
   status)
-    systemctl --user --no-pager status $units ;;
+    sc --no-pager status $units ;;
   *) sed -n 2,7p "$0"; exit 1 ;;
 esac
