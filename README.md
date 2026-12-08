@@ -41,6 +41,7 @@ Then open tmux and press `Ctrl+a I` to install the tmux plugins, and log into i3
 | `./install.sh --deps` | install dependencies first |
 | `sudo system/setup.sh` | the `/etc` settings stow can't link: zram swap, battery limit, Docker and journal log caps, keyboard |
 | `./sync.sh` | pull this repo and the Windows / macOS ones next to it, check their keys still match ([three platforms](#three-platforms)) |
+| `tools/check.sh` | static checks (shell syntax, Python, JSON, shellcheck, gitleaks); CI runs the same on every push |
 
 It also creates the [local files](#local-never-committed) that are not in this public repo.
 

@@ -1,0 +1,23 @@
+# Static checks on every push: the same script as locally (tools/check.sh).
+# A server-side backstop for the pre-commit hook, which only runs where
+# install.sh set core.hooksPath (not on a fresh clone or the other machines).
+name: check
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-22.04          # the desktop's release; shellcheck is preinstalled
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0             # gitleaks scans the whole history
+      - name: gitleaks 8.30.1 (pinned, checksum-verified)
+        run: |
+          f=gitleaks_8.30.1_linux_x64.tar.gz
+          curl -fsSLO "https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/$f"
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $f" | sha256sum -c -
+          mkdir -p "$HOME/.local/bin" && tar xzf "$f" -C "$HOME/.local/bin" gitleaks
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: checks
+        run: tools/check.sh
