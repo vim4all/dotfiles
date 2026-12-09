@@ -20,15 +20,29 @@ def i3(cmd: str) -> None:
     subprocess.run(["i3-msg", "-q", cmd])
 
 
-def find_windows(node, out, ws=""):
+def show() -> None:
+    """Toggle the scratchpad, then size/center whatever Obsidian window ended
+    up focused. Centering must happen on a visible workspace: done while the
+    window sits in __i3_scratch it centers on (0,0) and lands off-screen."""
+    i3(f"{CRIT} scratchpad show")
+    i3(f'[con_id="__focused__" class="obsidian"] '
+       "resize set 85 ppt 85 ppt, move position center")
+
+
+def find_windows(node, out, ws="", sp="none"):
     if node.get("type") == "workspace":
         ws = node.get("name", "")
+    # i3 keeps scratchpad_state on the floating_con wrapping the window,
+    # not on the window itself, so carry it down from the parent.
+    if node.get("scratchpad_state", "none") != "none":
+        sp = node["scratchpad_state"]
     props = node.get("window_properties") or {}
     if props.get("class", "").lower() == "obsidian":
         node["_ws"] = ws  # "__i3_scratch" = hidden in the scratchpad
+        node["_sp"] = sp  # "none" = not a scratchpad window (tiled)
         out.append(node)
     for child in node.get("nodes", []) + node.get("floating_nodes", []):
-        find_windows(child, out, ws)
+        find_windows(child, out, ws, sp)
     return out
 
 
@@ -50,9 +64,9 @@ elif not wins:
         time.sleep(0.25)
         if obsidian_windows():
             break
-    i3(f"{CRIT} scratchpad show")
-elif all(w.get("scratchpad_state", "none") == "none" for w in wins):
-    i3(f"{CRIT} move scratchpad, resize set 85 ppt 85 ppt, move position center")
-    i3(f"{CRIT} scratchpad show")
+    show()
+elif all(w["_sp"] == "none" for w in wins):
+    i3(f"{CRIT} move scratchpad")
+    show()
 else:
-    i3(f"{CRIT} scratchpad show")
+    show()
