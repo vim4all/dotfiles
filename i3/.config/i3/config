@@ -157,7 +157,7 @@ bindsym $mod+p       exec --no-startup-id ~/.config/i3/scripts/dev-picker.sh cla
 bindsym $mod+Shift+p exec --no-startup-id ~/.config/i3/scripts/dev-picker.sh claude_full
 
 # Obsidian as a scratchpad overlay + quick capture to 99_Input/Inbox.md
-for_window [class="obsidian"] move scratchpad, resize set 85 ppt 85 ppt, move position center
+for_window [class="obsidian"] floating enable, resize set 85 ppt 85 ppt, move position center, move scratchpad
 #: Obsidian overlay
 bindsym $mod+o exec --no-startup-id ~/.config/i3/scripts/obsidian-toggle.py
 #: Quick capture to the Obsidian inbox
