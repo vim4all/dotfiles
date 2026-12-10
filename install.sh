@@ -6,7 +6,7 @@
 set -euo pipefail
 cd "$(dirname "$(realpath "$0")")"
 
-PACKAGES=(bash git i3 i3status dunst picom rofi kitty btop bat lazygit vifm lazydocker tmux tmux_workspaces music pdf clip claude opencode vimcommander vnc direnv ssh keys maint gdrive nvim)
+PACKAGES=(bash git i3 i3status dunst picom rofi kitty btop bat lazygit vifm lazydocker tmux tmux_workspaces music pdf mpv clip claude opencode vimcommander vnc direnv ssh keys maint gdrive nvim)
 
 DEPS=0
 SEL=()
@@ -23,7 +23,7 @@ if [ "$DEPS" = 1 ]; then
   sudo apt install -y stow git direnv i3 rofi dunst feh picom flameshot xss-lock i3lock \
     network-manager-gnome pulseaudio-utils dex xbacklight autorandr rclone \
     tmux fzf fd-find bat ripgrep vifm xclip x11-utils python3 \
-    cmus cava playerctl libmpv1 zathura poppler-utils ffmpeg python3-mutagen \
+    cmus cava playerctl libmpv1 mpv zathura poppler-utils ffmpeg python3-mutagen \
     bear \
     python3-xlib python3-dbus libnotify-bin btop ipython3 picocom psmisc \
     gnome-terminal tigervnc-standalone-server
@@ -112,7 +112,8 @@ command -v stow >/dev/null || { echo "stow is missing: sudo apt install stow (or
 git submodule update --init --recursive
 
 # Real folders, not links into the repo: these apps write their state next to the config
-mkdir -p ~/.config/cmus ~/.config/cava ~/.config/pine ~/.config/btop/themes ~/.config/zathura
+mkdir -p ~/.config/cmus ~/.config/cava ~/.config/pine ~/.config/btop/themes ~/.config/zathura ~/.config/mpv
+mkdir -p ~/.local/state/mpv/watch_later ~/Pictures/mpv   # mpv: resume positions, screenshots
 # Never fold these: ~/.claude holds login credentials and transcripts, ~/.config/opencode its state
 mkdir -p ~/.claude/hooks ~/.config/opencode
 # and never fold the systemd unit folder: `systemctl enable` writes links into it
@@ -204,5 +205,10 @@ if [ ! -s "$SYMFONT" ] && ! fc-list ':charset=23f5' | grep -q .; then
   curl -sfL --create-dirs -o "$SYMFONT" \
     https://github.com/notofonts/notofonts.github.io/raw/main/fonts/NotoSansSymbols2/hinted/ttf/NotoSansSymbols2-Regular.ttf \
     && fc-cache -f ~/.local/share/fonts && echo "installed Noto Sans Symbols 2"
+fi
+# mpv opens videos (double-click, xdg-open, VimCommander) instead of Totem
+if command -v mpv >/dev/null && [ -f /usr/share/applications/mpv.desktop ]; then
+  xdg-mime default mpv.desktop video/mp4 video/webm video/x-matroska video/quicktime video/x-msvideo \
+    video/mpeg video/ogg video/x-flv video/3gpp image/gif
 fi
 echo "tmux plugins: open tmux and press prefix + I"

@@ -717,6 +717,7 @@ repo inside WSL, because of the symlinks). kitty reads `linux.conf` or `macos.co
 | `maint` | `.local/bin/pc-cleanup`, `pc-cleanup.timer` | monthly cleanup of unused Docker data, with a notification; `systemctl --user enable --now pc-cleanup.timer` |
 | `gdrive` | `rclone-gdrive.service`, `rclone-shared.service`, `.local/bin/gdrive` | Google Drive at `~/GoogleDrive` (full VFS cache, memory-capped), plus the shared drive when `~/.config/rclone/shared-drive.env` exists: `systemctl --user enable --now rclone-gdrive rclone-shared` |
 | `pdf` | `.local/bin/pdf` | open PDFs in zathura on the screen you're looking at (desk or VNC); without arguments a fuzzy picker (`Ctrl+a p`) |
+| `mpv` | `.config/mpv/mpv.conf`, `input.conf`, `scripts/dir-media-only.lua` | video player: Catppuccin OSD, vim keys (`h`/`l` seek, `,`/`.` frame step, `o` loop, `s` screenshot → `~/Pictures/mpv`), resumes where you stopped; `mpv DIR` plays only the folder's media files, in natural order; `install.sh` makes it the default for videos |
 | `clip` | `.local/bin/clip`, `shot`, `.config/greenclip.toml` | one clipboard for both X displays (desk and VNC), used by tmux, nvim, the shell; `shot` screenshot → clipboard; clipboard history settings (daemon on the desk only) |
 | `keys` | `.local/bin/keys`, `keys-log` | key cheat sheet (`Alt+/`, `Ctrl+a /`) and usage counting (`keys stats`) |
 | `nvim` | `.config/nvim/` | submodule → Neovim_lua_config |
