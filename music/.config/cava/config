@@ -1,3 +1,7 @@
+[general]
+; default 60; 30 uses about a quarter less CPU and still looks smooth
+framerate = 30
+
 [color]
 gradient = 1
 gradient_count = 8

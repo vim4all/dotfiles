@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# cava-follow [CAVA ARGS]: cava that keeps listening to the speakers in use.
+#
+# cava 0.7 picks the default sink's monitor once, at start. When headphones
+# connect, PulseAudio moves the music to them, but cava keeps listening to the
+# now silent speakers and its bars go flat. This moves cava's record stream to
+# the new default sink's monitor whenever the default sink changes.
+#
+# Event driven: `pactl subscribe` sleeps until PulseAudio reports a change, so
+# nothing runs while the audio setup stays the same.
+command -v pactl >/dev/null || exec cava "$@"
+
+# cava replaces this shell (exec below), so its PID is $$
+pid=$$
+(
+  last=
+  follow() {
+    local sink out
+    sink=$(pactl get-default-sink 2>/dev/null)
+    [ -n "$sink" ] && [ "$sink" != "$last" ] || return
+    out=$(pactl list source-outputs 2>/dev/null | awk -v p="\"$pid\"" '
+      /^Source Output #/ { id = substr($3, 2) }
+      $1 == "application.process.id" && $3 == p { print id; exit }')
+    # no stream yet (cava still starting): the next event retries
+    [ -n "$out" ] && pactl move-source-output "$out" "$sink.monitor" 2>/dev/null && last=$sink
+  }
+  coproc SUB { exec pactl subscribe 2>/dev/null; }
+  sub=$SUB_PID
+  while kill -0 "$pid" 2>/dev/null; do
+    # "server" = default sink changed; "source-output" = cava's stream appeared.
+    # The 60 s timeout only checks that cava is still running (bash built-ins,
+    # no new processes).
+    if read -r -t 60 ev <&"${SUB[0]}"; then
+      case $ev in *" on server "* | *" on source-output "*) follow ;; esac
+    elif [ $? -le 128 ]; then
+      break   # pactl subscribe ended (PulseAudio restarted)
+    fi
+  done
+  kill "$sub" 2>/dev/null
+) </dev/null >/dev/null 2>&1 &
+
+exec cava "$@"

@@ -532,13 +532,13 @@ My additions on top of its [own keys](https://github.com/vim4all/VimCommander#ke
 
 `Ctrl+a a` (or `music` in a shell) opens the tmux session `music` as a popup: window 1 is
 **cmus** for the music on disk (`$MUSIC_DIR`, default `~/disk_d/MUSIC`) with **cava** below,
-window 2 is **pine**, a client for the Audiobookshelf server: the listening position syncs
+window 2 is **pine** (starts on `Enter` or `music --books`, so it uses no CPU until you want it), a client for the Audiobookshelf server: the listening position syncs
 with the phone apps. Each start adds new files to cmus's library and drops deleted ones.
 
 | What | How |
 |---|---|
 | open | `Ctrl+a a` (or `music`); `music --books` opens the audiobooks window |
-| close | `q` or `Ctrl+a a` hides it, music keeps playing (in pine `q` hides too, and pine reopens the book paused); `Q` in cmus quits cmus, closes cava and hides the popup (pine keeps running) |
+| close | `q` or `Ctrl+a a` hides it, music keeps playing (in pine `q` quits pine and hides the popup; the next start reopens the book, paused); `Q` in cmus quits cmus, closes cava and hides the popup |
 | play / pause anywhere | `Alt+Shift+M` or the media keys: pauses whatever is playing (cmus, pine, the browser); if nothing is, resumes the player used last. Next / previous keys go to the same player |
 | both players | `j` `k` `Enter` browse / play · `Space` or `p` play / pause · `h` `l` seek (cmus 10 s, pine 30 s) · `[` `]` volume · `/` search · `Ctrl+a PgUp` `PgDn` switch music ↔ books (tmux windows) |
 | cmus only | `<` `>` previous / next · `o` open an artist · `1` library · `2` sorted list · `s` shuffle |
@@ -707,7 +707,7 @@ repo inside WSL, because of the symlinks). kitty reads `linux.conf` or `macos.co
 | `tmux` | `.config/tmux/`, `.tmux.conf` | tmux config, file picker script, `popup-toggle.sh` (`Ctrl+a t` / `w` / `a` open or hide) |
 | `vifm` | `.config/vifm/vifmrc`, `colors/catppuccin-mocha.vifm` | file manager (`Ctrl+a e`); `ZZ` closes it, as in nvim |
 | `tmux_workspaces` | `.config/tmux_workspaces/`, `.local/bin/pom` | dev workspace launchers, Pomodoro (`pom`) |
-| `music` | `.local/bin/music`, `ytm`, `play-pause`, `.config/cmus/`, `.config/cava/`, `.config/pine/config.example.toml` | [music and audiobooks](#music-and-audiobooks): cmus settings and Catppuccin theme, cava (gradient in kitty, `tmux.conf` inside tmux), pine settings as `config.example.toml`, `ytm` (YouTube → library); `install.sh` makes `config.toml` from it (pine adds its device id there) |
+| `music` | `.local/bin/music`, `cava-follow`, `ytm`, `play-pause`, `.config/cmus/`, `.config/cava/`, `.config/pine/config.example.toml` | [music and audiobooks](#music-and-audiobooks): cmus settings and Catppuccin theme, cava (30 fps; gradient in kitty, `tmux.conf` inside tmux), `cava-follow` (keeps cava on the speakers in use when headphones connect), pine settings as `config.example.toml`, `ytm` (YouTube → library); `install.sh` makes `config.toml` from it (pine adds its device id there) |
 | `claude` | `.claude/settings.json`, `statusline.py`, `hooks/notify.py` | Claude Code settings |
 | `opencode` | `.config/opencode/cli.json` | OpenCode CLI settings — Catppuccin Mocha theme, matching tmux and nvim |
 | `vimcommander` | `.config/VimCommander/`, `.local/bin/vimcommander`, `.desktop` | VimCommander settings as `config.example.json`; `install.sh` makes `config.json` from it (app: [VimCommander](https://github.com/vim4all/VimCommander) in `~/src/VimCommander`) |
