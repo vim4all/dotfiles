@@ -1,3 +1,4 @@
+# shellcheck shell=sh
 # Shared environment, POSIX sh. Sourced by ~/.profile (the graphical session
 # runs it with sh, so i3/rofi get the same PATH) and by the top of ~/.bashrc
 # (terminals and `ssh host cmd`). Safe to source repeatedly: no duplicates.

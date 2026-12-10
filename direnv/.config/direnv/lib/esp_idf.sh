@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # direnv helper: `use esp_idf` in a project's .envrc loads the ESP-IDF
 # environment (idf.py, toolchains, OpenOCD) on cd, and unloads it on leaving.
 #
