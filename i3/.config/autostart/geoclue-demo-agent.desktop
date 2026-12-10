@@ -1,0 +1,6 @@
+# Hides /etc/xdg/autostart/geoclue-demo-agent.desktop, which dex starts from the i3 config:
+# location-permission demo agent; nothing here asks for location.
+[Desktop Entry]
+Type=Application
+Name=Geoclue Demo agent
+Hidden=true

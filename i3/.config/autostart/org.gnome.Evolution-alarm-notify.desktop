@@ -1,0 +1,8 @@
+# Hides the system entry of the same name (/etc/xdg/autostart), which dex
+# starts from the i3 config. Its calendar reminders pull in the whole
+# Evolution data server and GNOME Online Accounts (~250 MB, once per session),
+# and nothing here uses GNOME Calendar.
+[Desktop Entry]
+Type=Application
+Name=Evolution Alarm Notify
+Hidden=true

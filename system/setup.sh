@@ -52,4 +52,33 @@ systemctl restart docker
 [ -n "$running" ] && docker start $running >/dev/null
 echo "  applies to containers created from now on; recreate running ones to pick it up"
 
+step "Services this laptop doesn't need"
+# ModemManager: there is no modem, and it sends AT commands to every new serial
+#   port, so freshly plugged STM32 / ESP32 boards (/dev/ttyACM*) can be busy
+# cups-browsed: auto-adds network printers (the HP is set up directly); had
+#   CVE-2024-47176. Printing itself (cups) stays.
+# kerneloops: sends kernel crash reports to an outside server
+# Masked, so nothing starts them on demand; `systemctl unmask NAME` undoes it.
+for s in ModemManager cups-browsed kerneloops; do
+    systemctl mask --now "$s.service" >/dev/null 2>&1 && echo "  masked $s"
+done
+
+step "FTP server: removed (files go over SSH: VimCommander :ssh, sftp://)"
+# vsftpd listened on every interface with plain-text passwords; sshd already
+# serves SFTP, encrypted, to the same logins
+if dpkg -s vsftpd >/dev/null 2>&1; then
+    apt-get purge -y -qq vsftpd >/dev/null && echo "  vsftpd purged"
+fi
+
+step "Ubuntu news, adverts and metrics: off"
+# motd-news and update-notifier download news and Ubuntu Pro adverts for the
+# login message; unattended-upgrades still installs security updates
+for t in motd-news update-notifier-download update-notifier-motd; do
+    systemctl disable --now "$t.timer" >/dev/null 2>&1 && echo "  disabled $t.timer"
+done
+[ -f /etc/default/motd-news ] && sed -i 's/^ENABLED=.*/ENABLED=0/' /etc/default/motd-news
+command -v pro >/dev/null && pro config set apt_news=false >/dev/null 2>&1 && echo "  pro apt_news off"
+# GNOME's app store: nothing else uses it, and it is what starts packagekitd
+snap list snap-store >/dev/null 2>&1 && snap remove snap-store >/dev/null && echo "  snap-store removed"
+
 printf '\n\033[1;32mdone\033[0m\n'

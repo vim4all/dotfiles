@@ -1,0 +1,6 @@
+# Hides /etc/xdg/autostart/nm-applet.desktop, which dex starts from the i3 config:
+# the i3 config already starts nm-applet; this would be a second tray icon.
+[Desktop Entry]
+Type=Application
+Name=Network
+Hidden=true

@@ -1,0 +1,6 @@
+# Hides /etc/xdg/autostart/print-applet.desktop, which dex starts from the i3 config:
+# print-queue tray icon; printing works without it.
+[Desktop Entry]
+Type=Application
+Name=Print Queue Applet
+Hidden=true

@@ -1,0 +1,6 @@
+# Hides /etc/xdg/autostart/spice-vdagent.desktop, which dex starts from the i3 config:
+# clipboard/resolution agent for virtual machines; this is real hardware.
+[Desktop Entry]
+Type=Application
+Name=Spice vdagent
+Hidden=true
