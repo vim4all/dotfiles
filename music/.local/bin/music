@@ -4,7 +4,8 @@
 #   music --books  the same, then go to the audiobooks window
 #
 #   window "music": cmus (library on disk, $MUSIC_DIR) with cava below
-#   window "books": pine (Audiobookshelf; listening position syncs with the phone)
+#   window "books": pine (Audiobookshelf; listening position syncs with the phone),
+#                   started on Enter or by --books
 MUSIC_DIR="${MUSIC_DIR:-$HOME/disk_d/MUSIC}"
 S=music
 # Shell command for a pane: run a program; if it is missing or fails, say so and
@@ -24,18 +25,23 @@ if [ -n "$TMUX" ]; then
 fi
 
 if ! tmux has-session -t "=$S" 2>/dev/null; then
-  # Q in cmus quits it: then close cava too and hide the popup (pine keeps
-  # running in "books"; if it is gone, the session ends and the popup closes)
+  # Q in cmus quits it: then close cava too and hide the popup (the "books"
+  # window stays; if it is gone, the session ends and the popup closes)
   tmux new-session -d -s "$S" -n music -c "$MUSIC_DIR" \
     "$(run cmus); tmux detach-client 2>/dev/null; tmux kill-pane -a -t \"\$TMUX_PANE\""
-  tmux split-window -v -l 25% -t "$S:music" -c "$HOME" "$(run cava -p "$HOME/.config/cava/tmux.conf")"
+  tmux split-window -v -l 25% -t "$S:music" -c "$HOME" "$(run cava-follow -p "$HOME/.config/cava/tmux.conf")"
   tmux select-pane -t "$S:music.{top}"
   # if the players are quit, close the popup instead of showing another session
   tmux set-option -t "$S" detach-on-destroy on
-  # q in pine quits it: hide the popup and start pine again (it reopens the last book)
+  # pine runs only when wanted (idle it still costs ~3% CPU and 200 MB): the
+  # window waits for Enter. q in pine quits it and hides the popup; the next
+  # start reopens the last book, paused.
   tmux new-window -d -t "$S:" -n books -c "$HOME" \
     'command -v pine >/dev/null || { echo pine is missing, run ~/dotfiles/install.sh --deps; read _; exit; }
-     while pine; do tmux detach-client; done; echo; echo pine exited with an error; read _'
+     while :; do
+       clear; printf "\n  Audiobooks: Enter starts pine\n"; read -r _ || exit
+       if pine; then tmux detach-client; else echo; echo pine exited with an error; read -r _; fi
+     done'
 fi
 
 # Keep cmus's library in step with the folder: add new files, drop deleted ones
@@ -47,5 +53,11 @@ if [ -d "$MUSIC_DIR" ] && command -v cmus-remote >/dev/null; then
     done ) >/dev/null 2>&1 &
 fi
 
-[ "$1" = --books ] && tmux select-window -t "$S:books"
+if [ "$1" = --books ]; then
+  tmux select-window -t "$S:books"
+  # start pine if the window is waiting at its prompt (pine runs as a child of
+  # the window's shell; tmux names that shell, not pine, as the pane's command)
+  pgrep -x -P "$(tmux display-message -p -t "$S:books" '#{pane_pid}')" pine >/dev/null ||
+    tmux send-keys -t "$S:books" Enter
+fi
 exec tmux attach -t "$S"
