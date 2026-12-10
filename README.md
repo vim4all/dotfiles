@@ -389,7 +389,8 @@ window's idle shell pane (or a new one), so the output stays in view and Claude 
 | `?` | tmux's own key list | | | |
 
 Mouse works everywhere; selecting text copies it. Sessions are saved every 5 minutes and **restored after a
-reboot**: Claude panes come back as `claude --continue`, and i3 reopens a terminal for every session that was
+reboot**: Claude (and opencode / agy) panes come back waiting for a key: `Enter` continues the last conversation
+(`claude --continue`), `n` starts a new one, `Ctrl+C` gives a shell; until then they use no memory. i3 reopens a terminal for every session that was
 on screen, on the same workspace (`i3/.config/i3/scripts/sessions.py`). No need to start `tmux` by hand.
 
 ### Dev workspaces
@@ -454,7 +455,7 @@ Descriptions live in the configs: a `#: text` line right above an i3 `bindsym`, 
 | Which sessions wait | i3 bar, left: `⚠ name` needs a permission answer (red), `✓ name` finished (goes away once you focus it); click → jump to it |
 | Full layout for this project | `Ctrl+a n` in tmux (nvim + shell + Claude) |
 | Status line | model · context % · project/branch · 5 h and weekly limits |
-| Resume after reboot | automatic (tmux-resurrect → `claude --continue`) |
+| Resume after reboot | automatic: the pane waits, `Enter` → `claude --continue` (tmux-resurrect + `ai-continue.sh`) |
 | From the phone | iSH → `ssh` over Tailscale → the picker opens by itself (see *Phone* below) |
 
 ### Phone (iSH over SSH)
