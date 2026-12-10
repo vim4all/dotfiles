@@ -12,7 +12,7 @@ apt-get install -y -qq zram-tools ncdu >/dev/null
 
 step "Config files → /etc"
 for f in default/zramswap docker/daemon.json udev/rules.d/90-battery-charge-limit.rules \
-         systemd/journald.conf.d/size.conf; do
+         systemd/journald.conf.d/size.conf systemd/system/user@1000.service.d/no-oomd.conf; do
     install -Dm644 "$HERE/etc/$f" "/etc/$f" && echo "  /etc/$f"
 done
 
@@ -28,6 +28,10 @@ if [ -w "$B/charge_control_end_threshold" ]; then
     echo 75 >"$B/charge_control_start_threshold"
     echo "  now: $(cat $B/charge_control_start_threshold)-$(cat $B/charge_control_end_threshold) %"
 fi
+
+step "oomd: don't kill whole user units (VNC session) on memory pressure"
+systemctl daemon-reload
+echo "  user@1000: $(systemctl show user@1000.service -p ManagedOOMMemoryPressure --value)"
 
 step "Journal: max 500 MB"
 systemctl restart systemd-journald
