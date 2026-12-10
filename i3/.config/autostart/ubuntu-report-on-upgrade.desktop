@@ -1,0 +1,6 @@
+# Hides /etc/xdg/autostart/ubuntu-report-on-upgrade.desktop, which dex starts from the i3 config:
+# sends system metrics to Canonical after a release upgrade.
+[Desktop Entry]
+Type=Application
+Name=Ubuntu report
+Hidden=true

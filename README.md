@@ -39,7 +39,7 @@ Then open tmux and press `Ctrl+a I` to install the tmux plugins, and log into i3
 | `./install.sh` | (re)link every package into `$HOME` |
 | `./install.sh i3 kitty` | link only these packages |
 | `./install.sh --deps` | install dependencies first |
-| `sudo system/setup.sh` | the `/etc` settings stow can't link: zram swap, battery limit, Docker and journal log caps, keyboard |
+| `sudo system/setup.sh` | the `/etc` settings stow can't link: zram swap, battery limit, Docker and journal log caps, keyboard, unused services off |
 | `./sync.sh` | pull this repo and the Windows / macOS ones next to it, check their keys still match ([three platforms](#three-platforms)) |
 | `tools/check.sh` | static checks (shell syntax, Python, JSON, shellcheck, gitleaks); CI runs the same on every push |
 
@@ -699,7 +699,7 @@ repo inside WSL, because of the symlinks). kitty reads `linux.conf` or `macos.co
 |---|---|---|
 | `bash` | `.bashrc`, `.profile` | shell options, prompt, aliases, `dev-*`, `claude-notes` |
 | `git` | `.gitconfig`, `.config/git/ignore` | includes `~/.gitconfig.local` (name / e-mail, not in the repo); global ignores (`.envrc`, `settings.local.json`) |
-| `i3` | `.config/i3/` | WM config + scripts (picker, Obsidian toggle, capture, terminal launcher, status) |
+| `i3` | `.config/i3/`, `.config/autostart/` | WM config + scripts (picker, Obsidian toggle, capture, terminal launcher, status); `autostart/` hides GNOME autostart entries not needed under i3 (Evolution calendar alarms) |
 | `i3status` | `.config/i3status/` | bar blocks |
 | `dunst` | `.config/dunst/` | notifications |
 | `picom` | `.config/picom/` | compositor |
@@ -737,6 +737,18 @@ Files under `/etc` belong to root, so `system/setup.sh` copies them in (with `su
 It also installs `ncdu` (delta comes from `install.sh --deps`, as a pinned user binary),
 sets the keyboard default to `us,ua` + `Super+Space` (a Bluetooth keyboard that reconnects would otherwise
 come back as plain `us`) and keeps 2 snap revisions instead of 3.
+
+It turns off what this laptop doesn't use (`systemctl unmask` / `enable` brings any of it back):
+ModemManager (no modem; it also probes new serial ports, so freshly plugged STM32 / ESP32 boards
+can be busy), cups-browsed (auto-added network printers; printing itself stays), kerneloops
+(crash reports to an outside server), the motd-news / update-notifier timers and Ubuntu Pro apt news,
+and the snap-store snap. It removes the FTP server vsftpd: files from other computers go over SSH
+instead, e.g. in VimCommander `:ssh user@host` (the Tailscale name or LAN address).
+
+The `i3` package's `.config/autostart/` hides GNOME autostart entries that dex would start under i3:
+Evolution calendar alarms (they pull in the Evolution data server and Online Accounts), the VM agent
+spice-vdagent, the geoclue demo agent, the print-queue and Déjà Dup tray tools, a second nm-applet,
+and Ubuntu Pro / metrics notifiers. To bring one back, delete its file.
 
 ### Local, never committed
 

@@ -118,6 +118,8 @@ mkdir -p ~/.local/state/mpv/watch_later ~/Pictures/mpv   # mpv: resume positions
 mkdir -p ~/.claude/hooks ~/.config/opencode
 # and never fold the systemd unit folder: `systemctl enable` writes links into it
 mkdir -p ~/.config/systemd/user
+# nor autostart: apps add their own entries there ("start with the system")
+mkdir -p ~/.config/autostart
 
 # Stow refuses to overwrite real files; list conflicts first so nothing is lost
 if ! stow --no --verbose=0 --target="$HOME" "${PACKAGES[@]}" 2>/tmp/stow-check.$$; then
@@ -131,6 +133,10 @@ stow --restow --target="$HOME" "${PACKAGES[@]}"
 echo "linked: ${PACKAGES[*]}"
 # pick up new or changed user units (login bus: the VNC session has its own, without systemd)
 DBUS_SESSION_BUS_ADDRESS="unix:path=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/bus" systemctl --user daemon-reload 2>/dev/null || true
+# snapd-desktop-integration (~90 MB) only matches snap themes to the GNOME desktop:
+# not needed under i3. `systemctl --user unmask` it to bring it back.
+DBUS_SESSION_BUS_ADDRESS="unix:path=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/bus" \
+  systemctl --user mask --now snap.snapd-desktop-integration.snapd-desktop-integration.service >/dev/null 2>&1 || true
 command -v batcat >/dev/null && batcat cache --build >/dev/null   # bat picks up the Catppuccin theme (delta has its own)
 
 # Pre-commit hook (gitleaks + private patterns) for this repo and the nvim submodule

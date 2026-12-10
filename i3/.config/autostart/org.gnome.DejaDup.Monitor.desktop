@@ -1,0 +1,6 @@
+# Hides /etc/xdg/autostart/org.gnome.DejaDup.Monitor.desktop, which dex starts from the i3 config:
+# Déjà Dup schedule monitor; no backups are set up in Déjà Dup.
+[Desktop Entry]
+Type=Application
+Name=Backup Monitor
+Hidden=true

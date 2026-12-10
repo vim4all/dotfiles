@@ -1,0 +1,6 @@
+# Hides /etc/xdg/autostart/ubuntu-advantage-notification.desktop, which dex starts from the i3 config:
+# Ubuntu Pro adverts.
+[Desktop Entry]
+Type=Application
+Name=Ubuntu Advantage Notification
+Hidden=true
