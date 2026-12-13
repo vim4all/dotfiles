@@ -255,8 +255,12 @@ alias claude-notes='claude --add-dir ~/Documents/RemoteKnowledgeBase'   # Claude
 # `dev` = Alt+P for the terminal (fzf): attach a session or start dev-claude.
 # An SSH login (e.g. iSH on the phone) opens it straight away; Esc → plain shell.
 # Skip it once with: ssh -t host 'DEV_NO_PICKER=1 bash -l'
-alias dev='bash ~/.config/i3/scripts/dev-picker.sh --tty'
+alias dev='bash ~/.config/tmux_workspaces/dev-picker.sh --tty'
 if [ -n "$SSH_CONNECTION" ] && [ -z "$TMUX" ] && [ -z "$DEV_NO_PICKER" ] && [ "$SHLVL" -le 1 ] &&
    command -v fzf >/dev/null && command -v tmux >/dev/null; then
-  bash ~/.config/i3/scripts/dev-picker.sh --tty
+  bash ~/.config/tmux_workspaces/dev-picker.sh --tty
 fi
+
+# This machine only (nvm, work tools…): not in the repo. Installers that append
+# to ~/.bashrc write into the repo through the link — move their lines here.
+[ -f ~/.bashrc.local ] && . ~/.bashrc.local

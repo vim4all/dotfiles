@@ -707,7 +707,7 @@ repo inside WSL, because of the symlinks). kitty reads `linux.conf` or `macos.co
 | `kitty` | `.config/kitty/` | terminal (background 93 % opaque through picom); `linux.conf` / `macos.conf` per OS (Option as Alt on macOS) |
 | `tmux` | `.config/tmux/`, `.tmux.conf` | tmux config, file picker script, `popup-toggle.sh` (`Ctrl+a t` / `w` / `a` open or hide) |
 | `vifm` | `.config/vifm/vifmrc`, `colors/catppuccin-mocha.vifm` | file manager (`Ctrl+a e`); `ZZ` closes it, as in nvim |
-| `tmux_workspaces` | `.config/tmux_workspaces/`, `.local/bin/pom` | dev workspace launchers, Pomodoro (`pom`) |
+| `tmux_workspaces` | `.config/tmux_workspaces/`, `.local/bin/pom` | dev workspace launchers, project picker (`dev-picker.sh`: rofi under i3, fzf with `--tty` / `dev`), Pomodoro (`pom`) |
 | `music` | `.local/bin/music`, `cava-follow`, `ytm`, `play-pause`, `.config/cmus/`, `.config/cava/`, `.config/pine/config.example.toml` | [music and audiobooks](#music-and-audiobooks): cmus settings and Catppuccin theme, cava (30 fps; gradient in kitty, `tmux.conf` inside tmux), `cava-follow` (keeps cava on the speakers in use when headphones connect), pine settings as `config.example.toml`, `ytm` (YouTube → library); `install.sh` makes `config.toml` from it (pine adds its device id there) |
 | `claude` | `.claude/settings.json`, `statusline.py`, `hooks/notify.py` | Claude Code settings |
 | `opencode` | `.config/opencode/cli.json` | OpenCode CLI settings — Catppuccin Mocha theme, matching tmux and nvim |
@@ -757,6 +757,7 @@ This repo is public, so anything personal lives next to it, not in it:
 | File | Holds | Created by |
 |---|---|---|
 | `~/.gitconfig.local` | git name and e-mail | `install.sh` (template) |
+| `~/.bashrc.local` | this machine's shell setup (nvm and other installers that append to `~/.bashrc`) | you |
 | `~/.config/VimCommander/config.json` | VimCommander settings + session state (open folders, history) | `install.sh`, from `config.example.json` |
 | `~/.config/rclone/shared-drive.env` | optional shared Google Drive for `rclone-shared.service`: `SHARED_DRIVE_ID`, `SHARED_MOUNT`, `SHARED_NAME` | you |
 | `~/.config/rclone/rclone.conf` | Google tokens | `rclone config` |
