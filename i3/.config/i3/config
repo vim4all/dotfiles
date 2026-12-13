@@ -152,9 +152,9 @@ bindsym $mod+Shift+v exec --no-startup-id rofi -modi "clipboard:greenclip print"
 # Project picker → tmux dev workspace (dev-claude lite default / dev-claude-full full layout)
 # Running sessions are listed first; Ctrl+r in the picker = claude --continue
 #: Project picker → dev-claude (Claude + shell)
-bindsym $mod+p       exec --no-startup-id ~/.config/i3/scripts/dev-picker.sh claude
+bindsym $mod+p       exec --no-startup-id ~/.config/tmux_workspaces/dev-picker.sh claude
 #: Project picker → dev-claude-full (nvim + shell + Claude)
-bindsym $mod+Shift+p exec --no-startup-id ~/.config/i3/scripts/dev-picker.sh claude_full
+bindsym $mod+Shift+p exec --no-startup-id ~/.config/tmux_workspaces/dev-picker.sh claude_full
 
 # Obsidian as a scratchpad overlay + quick capture to 99_Input/Inbox.md
 for_window [class="obsidian"] floating enable, resize set 85 ppt 85 ppt, move position center, move scratchpad
