@@ -7,6 +7,11 @@ __path_add() {
     [ -d "$1" ] || return 0
     case ":$PATH:" in *":$1:"*) ;; *) PATH="$1:$PATH" ;; esac
 }
+# macOS: Homebrew first (its bash, git, … over Apple's old ones)
+__path_add /usr/local/bin
+__path_add /usr/local/sbin
+__path_add /opt/homebrew/sbin
+__path_add /opt/homebrew/bin
 __path_add "$HOME/.local/stm32cube/bin"
 __path_add "$HOME/.opencode/bin"     # opencode's installer appends to ~/.bashrc; it lives here instead
 __path_add "$HOME/.npm-global/bin"
