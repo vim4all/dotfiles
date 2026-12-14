@@ -9,7 +9,7 @@ Managed with [GNU Stow](https://www.gnu.org/software/stow/). nvim is a git submo
 
 Same keys and look on the other two platforms:
 [dotfiles-windows](https://github.com/vim4all/dotfiles-windows) (GlazeWM, Flow Launcher; terminal work in WSL with this repo) and
-[dotfiles-macos](https://github.com/vim4all/dotfiles-macos) (AeroSpace; tmux, nvim, kitty from this repo).
+[dotfiles-macos](https://github.com/vim4all/dotfiles-macos) (AeroSpace; bash, tmux, nvim, kitty from this repo).
 See [Three platforms](#three-platforms).
 
 ![Demo: pick a project, Claude edits the code, build, review and commit in a lazygit popup, then explore the project in VimCommander](docs/screenshots/demo.gif)
@@ -664,7 +664,7 @@ One desktop, three repos. Each holds what only its platform needs; the terminal 
 |---|---|---|---|---|
 | [dotfiles](https://github.com/vim4all/dotfiles) (this one) | i3 | rofi | everything here | `./install.sh --deps` |
 | [dotfiles-windows](https://github.com/vim4all/dotfiles-windows) | GlazeWM | Flow Launcher | this repo, in WSL | `.\install.ps1 -Deps` |
-| [dotfiles-macos](https://github.com/vim4all/dotfiles-macos) | AeroSpace | Raycast | tmux, nvim, git, kitty, keys from this repo | `./install.sh --deps --shared` |
+| [dotfiles-macos](https://github.com/vim4all/dotfiles-macos) | AeroSpace | Raycast | bash, tmux, nvim, git, kitty, keys, clip from this repo | `./install.sh --deps --shared` |
 
 Keep them next to each other, in either layout:
 
