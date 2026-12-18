@@ -103,6 +103,10 @@ if [ -x /usr/bin/dircolors ]; then
     test -r ~/.dircolors && eval "$(dircolors -b ~/.dircolors)" || eval "$(dircolors -b)"
     alias ls='ls --color=auto --group-directories-first'
     alias grep='grep --color=auto'
+elif [ "$(uname)" = Darwin ]; then
+    # BSD ls: -G colours; LSCOLORS ≈ the GNU defaults (blue dirs, cyan links…)
+    export CLICOLOR=1 LSCOLORS=ExGxFxdaCxDaDahbadacec
+    alias grep='grep --color=auto'
 fi
 
 # ── Prompt ─────────────────────────────────────────────────────────────────────
@@ -195,6 +199,9 @@ vifm() {
 if ! shopt -oq posix; then
     if [ -f /usr/share/bash-completion/bash_completion ]; then
         . /usr/share/bash-completion/bash_completion
+    elif [ -n "${HOMEBREW_PREFIX:=$(brew --prefix 2>/dev/null)}" ] &&
+         [ -r "$HOMEBREW_PREFIX/etc/profile.d/bash_completion.sh" ]; then
+        . "$HOMEBREW_PREFIX/etc/profile.d/bash_completion.sh"   # macOS: brew bash-completion@2
     elif [ -f /etc/bash_completion ]; then
         . /etc/bash_completion
     fi
@@ -217,10 +224,14 @@ if command -v fzf >/dev/null; then
     --color=info:#cba6f7,pointer:#f5e0dc,marker:#f5e0dc,fg+:#cdd6f4,prompt:#cba6f7,hl+:#f38ba8'
   export FZF_CTRL_T_OPTS="--preview '$__bat --color=always --style=numbers --line-range :200 {} 2>/dev/null'"
   export FZF_ALT_C_OPTS="--preview 'ls -1F --color=always {} | head -50'"
-  for f in /usr/share/doc/fzf/examples/key-bindings.bash \
-           /usr/share/bash-completion/completions/fzf; do
-    [ -f "$f" ] && . "$f"
-  done
+  if [ -f /usr/share/doc/fzf/examples/key-bindings.bash ]; then
+    for f in /usr/share/doc/fzf/examples/key-bindings.bash \
+             /usr/share/bash-completion/completions/fzf; do
+      [ -f "$f" ] && . "$f"
+    done
+  else
+    eval "$(fzf --bash 2>/dev/null)"   # newer fzf (brew on macOS) carries its own
+  fi
   # fzf's cd is on Alt+C, which the window manager owns (i3 / GlazeWM /
   # AeroSpace); Ctrl+G replays it
   bind -m emacs-standard '"\C-g": "\ec"'

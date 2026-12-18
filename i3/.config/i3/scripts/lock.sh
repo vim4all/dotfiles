@@ -7,7 +7,8 @@
 opts=(--color=1e1e2e)
 
 pre_lock()  { dunstctl set-paused true 2>/dev/null; }
-post_lock() { dunstctl set-paused false 2>/dev/null; }
+# Focus mode (focus-mode.py) keeps them paused after unlocking
+post_lock() { [ -e ~/.cache/focus-mode.json ] || dunstctl set-paused false 2>/dev/null; }
 trap post_lock EXIT
 
 pre_lock

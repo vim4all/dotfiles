@@ -20,6 +20,7 @@ done
 [ ${#SEL[@]} -gt 0 ] && PACKAGES=("${SEL[@]}")
 
 if [ "$DEPS" = 1 ]; then
+  sudo apt-get update   # a fresh machine's lists may be stale: "Unable to locate package"
   sudo apt install -y stow git direnv i3 rofi dunst feh picom flameshot xss-lock i3lock \
     network-manager-gnome pulseaudio-utils dex xbacklight autorandr rclone \
     tmux fzf fd-find bat ripgrep vifm xclip x11-utils python3 \
@@ -31,10 +32,6 @@ if [ "$DEPS" = 1 ]; then
   # python3-xlib/-dbus: i3status-bt.py, toggle-kbd.py · libnotify-bin: notify-send
   # ipython3, btop: resurrect + stowed config · picocom/psmisc (fuser): serial.sh
   # gnome-terminal + tigervnc: VNC display :1 (term.sh falls back to gnome-terminal)
-  if ! command -v kitty >/dev/null; then
-    curl -L https://sw.kovidgoyal.net/kitty/installer.sh | sh /dev/stdin launch=n
-    mkdir -p ~/.local/bin && ln -sf ~/.local/kitty.app/bin/kitty ~/.local/kitty.app/bin/kitten ~/.local/bin/
-  fi
   # Tools not in 22.04's apt (or too old there): pinned versions, checked
   # against these sha256 sums, so every machine gets the same, untampered
   # binary. To update one: bump the version, download it, put its sha256 here.
@@ -45,6 +42,16 @@ if [ "$DEPS" = 1 ]; then
   }
   gh=https://github.com
   mkdir -p ~/.local/bin
+  # kitty 0.51.1: the release tarball, unpacked into ~/.local/kitty.app like
+  # kitty's own installer does (so later updates by either way land in one place)
+  if ! command -v kitty >/dev/null; then
+    d=$(mktemp -d)
+    fetch "$gh/kovidgoyal/kitty/releases/download/v0.51.1/kitty-0.51.1-x86_64.txz" \
+      d309be978f017dbdcccae175d281092fefe7c8bc64478fa620581604ab0b53c0 "$d" &&
+      mkdir -p ~/.local/kitty.app && tar xJf "$d"/*.txz -C ~/.local/kitty.app &&
+      ln -sf ~/.local/kitty.app/bin/kitty ~/.local/kitty.app/bin/kitten ~/.local/bin/
+    rm -rf "$d"
+  fi
   # delta 0.20.1: git pager
   if ! command -v delta >/dev/null; then
     d=$(mktemp -d)
