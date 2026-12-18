@@ -1,0 +1,436 @@
+#!/usr/bin/env python3
+"""Move an app between the desk (:0) and the VNC session (:1).
+
+    hop                    where each app runs now
+    hop APP                APP hops to the other screen (not running: starts on yours)
+    hop APP desk|vnc|:N    APP moves to that screen (already there: shows it)
+    hop -n APP ...         only say what would happen
+
+APP: telegram (tg), firefox (ff).
+
+An X window can't move to another X server, so hop quits the app and starts it
+again through the i3 of the other screen (`i3-msg exec`). The app gets that
+session's DISPLAY, XAUTHORITY and D-Bus, so its notifications pop up on that
+screen's dunst and i3's assign rules place it (Telegram on workspace 5).
+
+Firefox quits by closing its windows (it saves the session); hop then sets
+browser.sessionstore.resume_session_once in prefs.js, so the tabs come back
+once whatever the startup setting. Only the default-profile Firefox moves: one
+started with --profile (the VNC profile) stays where it is.
+
+Standard library only.
+"""
+import json
+import os
+import re
+import signal
+import subprocess
+import sys
+import time
+
+UID = os.getuid()
+I3_DIR = f"/run/user/{UID}/i3"
+NAMES = {"desk": ":0", "vnc": ":1"}
+KEEP_ENV = ("DISPLAY", "XAUTHORITY", "DBUS_SESSION_BUS_ADDRESS")
+
+
+# --- /proc -------------------------------------------------------------------
+
+def read_proc(pid, name):
+    try:
+        with open(f"/proc/{pid}/{name}", "rb") as f:
+            return f.read()
+    except OSError:
+        return b""
+
+
+def environ(pid):
+    env = {}
+    for item in read_proc(pid, "environ").split(b"\0"):
+        k, sep, v = item.partition(b"=")
+        if sep:
+            env[k.decode(errors="replace")] = v.decode(errors="replace")
+    return env
+
+
+def cmdline(pid):
+    return [a.decode(errors="replace") for a in read_proc(pid, "cmdline").split(b"\0") if a]
+
+
+def parent(pid):
+    m = re.search(rb"^PPid:\s*(\d+)", read_proc(pid, "status"), re.M)
+    return int(m.group(1)) if m else 0
+
+
+def alive(pid):
+    st = read_proc(pid, "status")
+    return bool(st) and not re.search(rb"^State:\s*[ZX]", st, re.M)
+
+
+def wait_gone(pid, seconds):
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        if not alive(pid):
+            return True
+        time.sleep(0.2)
+    return not alive(pid)
+
+
+def my_pids():
+    for d in os.listdir("/proc"):
+        if d.isdigit():
+            try:
+                if os.stat(f"/proc/{d}").st_uid == UID:
+                    yield int(d)
+            except OSError:
+                pass
+
+
+def main_procs(test):
+    """pids whose command line passes test and whose parent's doesn't
+    (the main process, not its helpers)"""
+    return [p for p in my_pids() if test(cmdline(p)) and not test(cmdline(parent(p)))]
+
+
+# --- screens and i3 ------------------------------------------------------------
+
+def screen(disp):
+    """':1.0' -> ':1'"""
+    return (disp or "").split(".")[0]
+
+
+def label(disp):
+    for name, d in NAMES.items():
+        if d == disp:
+            return f"{name} ({disp})"
+    return disp or "?"
+
+
+def i3_sockets():
+    """{':0': socket, ':1': socket} for every running i3 (one per X server)"""
+    out = {}
+    try:
+        names = os.listdir(I3_DIR)
+    except OSError:
+        return out
+    for name in names:
+        m = re.fullmatch(r"ipc-socket\.(\d+)", name)
+        if m and read_proc(m[1], "comm").strip() == b"i3":
+            d = screen(environ(m[1]).get("DISPLAY"))
+            if d:
+                out[d] = os.path.join(I3_DIR, name)
+    return out
+
+
+def i3(sock, command="", kind=None):
+    """one i3 command (a single string, so i3-msg doesn't read its options) or
+    a query (kind=get_tree ...); the JSON reply, None if there is none"""
+    cmd = ["i3-msg", "-s", sock] + (["-t", kind] if kind else [command])
+    r = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
+    try:
+        return json.loads(r.stdout)
+    except ValueError:
+        return None
+
+
+def i3_ok(reply):
+    return isinstance(reply, list) and bool(reply) and all(r.get("success") for r in reply)
+
+
+def windows(sock, cls):
+    """[(con_id, workspace, X window id)] of the windows whose class matches cls"""
+    found = []
+
+    def walk(node, ws):
+        if node.get("type") == "workspace":
+            ws = node.get("name")
+        wp = node.get("window_properties") or {}
+        if wp and re.search(cls, wp.get("class") or ""):
+            found.append((node["id"], ws, node.get("window")))
+        for child in node.get("nodes", []) + node.get("floating_nodes", []):
+            walk(child, ws)
+
+    tree = i3(sock, kind="get_tree")
+    if tree:
+        walk(tree, None)
+    return found
+
+
+def session_env(pid):
+    """our environment with the X and D-Bus session of process pid"""
+    env = dict(os.environ)
+    for k in KEEP_ENV:
+        env.pop(k, None)
+    env.update({k: v for k, v in environ(pid).items() if k in KEEP_ENV})
+    return env
+
+
+def window_pid(xid, env):
+    try:
+        out = subprocess.run(["xprop", "-id", str(xid), "_NET_WM_PID"], env=env,
+                             capture_output=True, text=True, timeout=3).stdout
+    except (OSError, subprocess.SubprocessError):
+        return 0
+    m = re.search(r"=\s*(\d+)", out)
+    return int(m.group(1)) if m else 0
+
+
+def here():
+    """The screen in front of you: inside tmux $DISPLAY is whatever client
+    attached last, so take the tmux client's (as clip and pdf do)"""
+    d = ""
+    if os.environ.get("TMUX"):
+        try:
+            p = subprocess.run(["tmux", "display", "-p", "#{client_pid}"],
+                               capture_output=True, text=True, timeout=3).stdout.strip()
+            if p.isdigit():
+                d = environ(p).get("DISPLAY", "")
+        except (OSError, subprocess.SubprocessError):
+            pass
+    return screen(d or os.environ.get("DISPLAY", ""))
+
+
+# --- apps ----------------------------------------------------------------------
+
+class App:
+    name = ""
+    aliases = ()
+    cls = ""          # X class regex, for i3
+    quit_wait = 15    # seconds to wait after the polite quit
+
+    def procs(self):
+        """pids of the running app (main processes)"""
+        return []
+
+    def prepare(self, pid):
+        """before quitting: whatever the restart needs to know"""
+        return None
+
+    def quit(self, pid, sock):
+        """ask pid to quit; sock: the i3 of the screen it runs on"""
+        os.kill(pid, signal.SIGTERM)
+
+    def force(self, pid, info):
+        """pid didn't quit in time: True if it is gone now"""
+        os.kill(pid, signal.SIGTERM)
+        return wait_gone(pid, 5)
+
+    def gone(self, info):
+        """after the old process exited, before the new one starts"""
+
+    def command(self):
+        return ""
+
+
+class Telegram(App):
+    name = "telegram"
+    aliases = ("tg",)
+    cls = r"(?i)^telegramdesktop$"
+
+    @staticmethod
+    def _is(argv):
+        return bool(argv) and os.path.basename(argv[0]) == "telegram-desktop" and "-quit" not in argv
+
+    def procs(self):
+        return main_procs(self._is)
+
+    def quit(self, pid, sock):
+        # -quit asks the running instance to close; run it in that instance's
+        # session (display, D-Bus) so it finds it
+        try:
+            subprocess.run(["telegram-desktop", "-quit"], env=session_env(pid), timeout=15,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except (OSError, subprocess.SubprocessError):
+            os.kill(pid, signal.SIGTERM)
+
+    def command(self):
+        return "telegram-desktop"
+
+
+class Firefox(App):
+    """Firefox treats SIGTERM like a crash (no final session write; after two in
+    a row it shows the "Restore session" page). Closing its windows, all in one
+    i3 command, is a normal quit that keeps every window for the restore."""
+    name = "firefox"
+    aliases = ("ff",)
+    cls = r"(?i)^firefox"
+    quit_wait = 30   # saving the session can take a while
+
+    @staticmethod
+    def _is(argv):
+        return (bool(argv) and os.path.basename(argv[0]) == "firefox"
+                and "/lib/firefox/" in argv[0] and "-contentproc" not in argv)
+
+    @staticmethod
+    def _own_profile(argv):
+        return any(re.fullmatch(r"--?(profile|P)(=.*)?", a) for a in argv[1:])
+
+    def procs(self):
+        return [p for p in main_procs(self._is) if not self._own_profile(cmdline(p))]
+
+    def prepare(self, pid):
+        """the profile folder, from the files Firefox has open"""
+        try:
+            for fd in os.listdir(f"/proc/{pid}/fd"):
+                try:
+                    target = os.readlink(f"/proc/{pid}/fd/{fd}")
+                except OSError:
+                    continue
+                if target.endswith("/places.sqlite"):
+                    return os.path.dirname(target)
+        except OSError:
+            pass
+        return None
+
+    def quit(self, pid, sock):
+        env = session_env(pid)
+        mine = [con for con, _, xid in (windows(sock, self.cls) if sock else [])
+                if xid and window_pid(xid, env) == pid]
+        if mine:
+            i3(sock, "; ".join(f"[con_id={con}] kill" for con in mine))
+        else:
+            say("firefox: no window found, stopping it with SIGTERM (tabs come back as after a crash)")
+            os.kill(pid, signal.SIGTERM)
+
+    def force(self, pid, profile):
+        # Hung after saving everything (seen with hardware WebRender: a Mesa
+        # DRI3 wait): sessionCheckpoints.json says so, then killing loses nothing
+        try:
+            with open(os.path.join(profile or "", "sessionCheckpoints.json")) as f:
+                saved = json.load(f).get("profile-before-change")
+        except (OSError, ValueError):
+            saved = False
+        if not saved:
+            return False   # still running for real: maybe a "leave page?" dialog
+        os.kill(pid, signal.SIGKILL)
+        return wait_gone(pid, 5)
+
+    def gone(self, profile):
+        if not profile or not os.path.isdir(profile):
+            say("firefox: profile not found, tabs come back only if Firefox restores them by itself")
+            return
+        # Firefox writes prefs.js on exit and reads it on start: a line added
+        # now is read once, then dropped when the pref resets after the restore
+        with open(os.path.join(profile, "prefs.js"), "a") as f:
+            f.write('user_pref("browser.sessionstore.resume_session_once", true);\n')
+
+    def command(self):
+        # ~/.local/bin/firefox (i3/scripts/firefox.sh) fixes the snap's D-Bus
+        # under VNC; --new-instance so a --profile Firefox on that screen
+        # doesn't take the launch over
+        wrapper = os.path.expanduser("~/.local/bin/firefox")
+        return f"{wrapper if os.access(wrapper, os.X_OK) else 'firefox'} --new-instance"
+
+
+APPS = [Telegram(), Firefox()]
+
+
+# --- main ----------------------------------------------------------------------
+
+def say(msg):
+    print(msg, flush=True)
+
+
+def fail(msg):
+    print(f"hop: {msg}", file=sys.stderr, flush=True)
+    if not sys.stderr.isatty():   # started from a key: no terminal to read it
+        subprocess.run(["notify-send", "hop", msg], stderr=subprocess.DEVNULL)
+    sys.exit(1)
+
+
+def find_app(word):
+    for app in APPS:
+        if word == app.name or word in app.aliases:
+            return app
+    fail(f"unknown app '{word}' (known: {', '.join(a.name for a in APPS)})")
+
+
+def status():
+    for app in APPS:
+        where = [label(screen(environ(p).get("DISPLAY"))) for p in app.procs()]
+        say(f"{app.name:10} {', '.join(where) if where else 'not running'}")
+
+
+def move(app, target, socks, dry=False):
+    """quit app wherever it isn't on target, start it on target, show it"""
+    sock = socks[target]
+    running = app.procs()
+    where = {p: screen(environ(p).get("DISPLAY")) for p in running}
+    movers = [p for p in running if where[p] != target]
+
+    if running and not movers:
+        wins = [] if dry else windows(sock, app.cls)
+        if wins:
+            i3(sock, f"[con_id={wins[-1][0]}] focus")
+        say(f"{app.name}: already on {label(target)}" + (f", workspace {wins[-1][1]}" if wins else ""))
+        return
+
+    for p in movers:
+        if dry:
+            say(f"{app.name}: would quit pid {p} on {label(where[p])}")
+            continue
+        say(f"{app.name}: quitting on {label(where[p])} ...")
+        info = app.prepare(p)
+        app.quit(p, socks.get(where[p]))
+        if not wait_gone(p, app.quit_wait) and not app.force(p, info):
+            fail(f"{app.name} (pid {p}) didn't quit: a dialog open on {label(where[p])}? "
+                 "Close it there, then run hop again")
+        app.gone(info)
+
+    cmd = app.command()
+    if dry:
+        say(f"{app.name}: would run on {label(target)}: {cmd}")
+        return
+    before = {con for con, _, _ in windows(sock, app.cls)}
+    if not i3_ok(i3(sock, f"exec --no-startup-id {cmd}")):
+        fail(f"i3 on {label(target)} didn't start '{cmd}'")
+    end = time.monotonic() + 30
+    while time.monotonic() < end:
+        new = [(con, ws) for con, ws, _ in windows(sock, app.cls) if con not in before]
+        if new:
+            i3(sock, f"[con_id={new[-1][0]}] focus")
+            say(f"{app.name}: on {label(target)}, workspace {new[-1][1]}")
+            return
+        time.sleep(0.5)
+    say(f"{app.name}: started on {label(target)}, no window yet")
+
+
+def main(args):
+    dry = False
+    if args and args[0] in ("-n", "--dry-run"):
+        dry, args = True, args[1:]
+    if not args:
+        status()
+        return
+    if args[0] in ("-h", "--help"):
+        say(__doc__.strip())
+        return
+    if len(args) > 2:
+        fail("usage: hop [-n] APP [desk|vnc|:N]")
+
+    app = find_app(args[0])
+    socks = i3_sockets()
+    if len(args) == 2:
+        target = NAMES.get(args[1], args[1])
+        if not re.fullmatch(r":\d+", target):
+            fail(f"where is '{args[1]}'? desk, vnc or :N")
+    elif app.procs():
+        now = {screen(environ(p).get("DISPLAY")) for p in app.procs()}
+        others = sorted(d for d in socks if d not in now)
+        if len(others) != 1:
+            fail(f"say where: hop {app.name} desk|vnc")
+        target = others[0]
+    else:
+        target = here()
+        if not target:
+            fail(f"no screen here (ssh?): say where, hop {app.name} desk|vnc")
+    if target not in socks:
+        fail(f"no i3 on {label(target)}: is that session running?")
+    move(app, target, socks, dry)
+
+
+if __name__ == "__main__":
+    try:
+        main(sys.argv[1:])
+    except KeyboardInterrupt:
+        sys.exit(130)

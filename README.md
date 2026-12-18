@@ -202,6 +202,11 @@ Put the project's commands into scripts at its root — `run_build.sh`, `run_fla
 Over VNC the clipboard history (`Alt+Shift+V`) shows what was copied at the desk and in tmux/nvim,
 not copies made in VNC-only apps.
 
+Telegram and Firefox run once, on one screen. `hop telegram` (`tg`) or `hop firefox` (`ff`) moves
+the app to the other screen: it quits it on one and starts it on the other, in a few seconds
+(Firefox brings its windows and tabs back). `hop` alone shows where each app runs;
+`hop ff desk` / `hop ff vnc` names the screen.
+
 ### End of the day
 
 Nothing is required: sessions are saved every 5 minutes and come back after a reboot.
@@ -709,11 +714,11 @@ repo inside WSL, because of the symlinks). kitty reads `linux.conf` or `macos.co
 | `vifm` | `.config/vifm/vifmrc`, `colors/catppuccin-mocha.vifm` | file manager (`Ctrl+a e`); `ZZ` closes it, as in nvim |
 | `tmux_workspaces` | `.config/tmux_workspaces/`, `.local/bin/pom` | dev workspace launchers, project picker (`dev-picker.sh`: rofi under i3, fzf with `--tty` / `dev`), Pomodoro (`pom`) |
 | `music` | `.local/bin/music`, `cava-follow`, `ytm`, `play-pause`, `.config/cmus/`, `.config/cava/`, `.config/pine/config.example.toml` | [music and audiobooks](#music-and-audiobooks): cmus settings and Catppuccin theme, cava (30 fps; gradient in kitty, `tmux.conf` inside tmux), `cava-follow` (keeps cava on the speakers in use when headphones connect), pine settings as `config.example.toml`, `ytm` (YouTube → library); `install.sh` makes `config.toml` from it (pine adds its device id there) |
-| `claude` | `.claude/settings.json`, `statusline.py`, `hooks/notify.py` | Claude Code settings |
+| `claude` | `.claude/settings.json`, `statusline.py`, `hooks/notify.py`, `hooks/limit_guard.py` | Claude Code settings; stops Claude at 99% of the 5h/weekly limit (`CLAUDE_LIMIT_GUARD=0` to override) |
 | `opencode` | `.config/opencode/cli.json` | OpenCode CLI settings — Catppuccin Mocha theme, matching tmux and nvim |
-| `vimcommander` | `.config/VimCommander/`, `.local/bin/vimcommander`, `.desktop` | VimCommander settings as `config.example.json`; `install.sh` makes `config.json` from it (app: [VimCommander](https://github.com/vim4all/VimCommander) in `~/src/VimCommander`) |
+| `vimcommander` | `.config/VimCommander/`, `.local/bin/vimcommander`, `.desktop` | VimCommander settings as `config.example.json`; `install.sh` makes `config.json` from it (app: [VimCommander](https://github.com/vim4all/VimCommander) in `~/wrk_dir/tools/VimCommander`) |
 | `direnv` | `.config/direnv/lib/esp_idf.sh` | `use esp_idf` for `.envrc` files (cached ESP-IDF environment) |
-| `vnc` | `.vnc/xstartup`, `.config/systemd/user/vncserver@.service` | TigerVNC session (i3) and a user unit to start it at boot: `systemctl --user enable --now vncserver@:1` + `loginctl enable-linger` |
+| `vnc` | `.vnc/xstartup`, `.config/systemd/user/vncserver@.service`, `.local/bin/hop` | TigerVNC session (i3) and a user unit to start it at boot: `systemctl --user enable --now vncserver@:1` + `loginctl enable-linger`; `hop` moves Telegram or Firefox between the desk and VNC |
 | `ssh` | `.ssh/config` | generic defaults (connection reuse, keepalive); includes `~/.ssh/config.local` |
 | `maint` | `.local/bin/pc-cleanup`, `pc-cleanup.timer` | monthly cleanup of unused Docker data, with a notification; `systemctl --user enable --now pc-cleanup.timer` |
 | `gdrive` | `rclone-gdrive.service`, `rclone-shared.service`, `.local/bin/gdrive` | Google Drive at `~/GoogleDrive` (full VFS cache, memory-capped), plus the shared drive when `~/.config/rclone/shared-drive.env` exists: `systemctl --user enable --now rclone-gdrive rclone-shared` |

@@ -1,2 +1,2 @@
 #!/bin/sh
-exec "$HOME/src/VimCommander/.venv/bin/python" "$HOME/src/VimCommander/main.py" "$@"
+exec "$HOME/wrk_dir/tools/VimCommander/.venv/bin/python" "$HOME/wrk_dir/tools/VimCommander/main.py" "$@"
