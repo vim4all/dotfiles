@@ -27,6 +27,14 @@
         "hooks": [
           {
             "type": "command",
+            "command": "python3 ~/.claude/hooks/limit_guard.py"
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
             "command": "python3 ~/.claude/hooks/notify.py prompt"
           }
         ]
@@ -49,6 +57,17 @@
           {
             "type": "command",
             "command": "python3 ~/.claude/hooks/notify.py end"
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 ~/.claude/hooks/limit_guard.py"
           }
         ]
       }

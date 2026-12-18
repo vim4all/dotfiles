@@ -5,12 +5,16 @@ Reads the status-line JSON from stdin (https://code.claude.com/docs/en/statuslin
 Example:  Opus 5.5 · ctx 34% · myproj  main · 5h 12% 2h13m · wk 69% 1d19h
 Both limits show the time until they reset; refreshed every refreshInterval (60 s).
 The 5h timer turns yellow/red when the current pace would use up the limit first.
+The limits are also saved for hooks/limit_guard.py, which stops Claude near 99%.
 """
 import json
 import os
 import subprocess
 import sys
+import tempfile
 import time
+
+LIMITS_DIR = os.path.expanduser("~/.cache/claude-limits")
 
 # Catppuccin Mocha, matching tmux / i3
 C = {
@@ -69,6 +73,20 @@ def branch(cwd: str) -> str:
         return ""
 
 
+def save_limits(limits: dict) -> None:
+    """Write rate_limits for limit_guard.py, one file per account (config dir)."""
+    conf = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude")
+    path = os.path.join(LIMITS_DIR, os.path.basename(conf.rstrip("/")) + ".json")
+    try:
+        os.makedirs(LIMITS_DIR, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(dir=LIMITS_DIR, suffix=".tmp")
+        with os.fdopen(fd, "w") as f:
+            json.dump({"rate_limits": limits, "saved": time.time()}, f)
+        os.replace(tmp, path)
+    except OSError:
+        pass
+
+
 def main() -> None:
     try:
         data = json.load(sys.stdin)
@@ -93,6 +111,8 @@ def main() -> None:
     parts.append(where)
 
     limits = data.get("rate_limits") or {}
+    if limits:
+        save_limits(limits)
     for key, label in (("five_hour", "5h"), ("seven_day", "wk")):
         win = limits.get(key) or {}
         pct = win.get("used_percentage")

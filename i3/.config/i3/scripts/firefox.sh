@@ -12,4 +12,8 @@
 # ~/.local/share/applications/firefox_firefox.desktop override.
 USER_BUS="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/bus"
 [ -S "$USER_BUS" ] && export DBUS_SESSION_BUS_ADDRESS="unix:path=$USER_BUS"
+# The VNC session leaves XAUTHORITY unset (X clients default to ~/.Xauthority,
+# which Xtigervnc reads), but a snap sees a private $HOME and can't find that
+# file: "Authorization required ... cannot open display: :1". Name it.
+[ -z "${XAUTHORITY:-}" ] && [ -r "$HOME/.Xauthority" ] && export XAUTHORITY="$HOME/.Xauthority"
 exec /snap/bin/firefox "$@"
