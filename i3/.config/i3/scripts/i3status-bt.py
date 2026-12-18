@@ -7,8 +7,22 @@ files written by ~/.claude/hooks/notify.py (~/.cache/claude-status/*.json).
   ✓ name  turn finished; disappears once that session's terminal is focused
 Click: focus the terminal of the first one (sessions.py focus).
 
-Pomodoro block: the running timer, from ~/.cache/pom/state.json (pom.py).
+Pomodoro block: the running timer, from ~/.cache/pom/state.json (pom.py),
+with a bar of the time gone; its colour turns as the phase runs out.
 Click: start / pause / resume (pom toggle) · right click: skip the phase.
+
+Inbox block: lines waiting in the Obsidian inbox (99_Input/Inbox.md), so
+captured thoughts (Alt+N, tmux prefix i) are seen to be safe and get sorted.
+Click: capture another · right click: open the inbox in Obsidian.
+
+Focus block: focus mode is on (focus-mode.py, Alt+Shift+F) and for how long.
+Ends focus mode when the pomodoro's work phase is over, or after 3 h.
+Click: end it now.
+
+Break nudge: minutes of keyboard/mouse use without a 5-minute pause and with
+no pomodoro running, shown from 30 min; at 50 min (then every 20) a
+notification suggests a break. Click: start a pomodoro · right click: I just
+had a break (start counting again).
 """
 
 import contextlib
@@ -20,6 +34,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.parse
 
 from Xlib import display as Xdisplay
 
@@ -31,6 +46,17 @@ SESSIONS = os.path.expanduser("~/.config/i3/scripts/sessions.py")
 CLAUDE_DIR = os.path.expanduser("~/.cache/claude-status")
 POM = os.path.expanduser("~/.config/tmux_workspaces/pom.py")
 POM_STATE = os.path.expanduser("~/.cache/pom/state.json")
+VAULT = os.environ.get("OBSIDIAN_VAULT") or os.path.expanduser("~/Documents/RemoteKnowledgeBase")
+INBOX = os.path.join(VAULT, "99_Input", "Inbox.md")
+CAPTURE = os.path.expanduser("~/.config/i3/scripts/quick-capture.sh")
+FOCUS_MODE = os.path.expanduser("~/.config/i3/scripts/focus-mode.py")
+FOCUS_STATE = os.path.expanduser("~/.cache/focus-mode.json")
+FOCUS_MAX = 3 * 3600   # focus mode forgotten on: end it anyway
+
+NUDGE_SHOW = 30 * 60   # show the "without a break" block from here
+NUDGE_AFTER = 50 * 60  # first break notification
+NUDGE_AGAIN = 20 * 60  # then again every …
+IDLE_RESET = 5 * 60    # this long without input counts as a break
 
 
 # ── XKB (scripts/xkb.py, shared with toggle-kbd.py) ───────────────────────────
@@ -191,13 +217,26 @@ def claude_block():
     return block
 
 
-def pom_block():
-    """Remaining time is worked out from ends_at, so the 2 s tick is enough."""
+def pom_state():
+    """The running timer's state (pom.py), or None."""
     try:
         with open(POM_STATE) as f:
             st = json.load(f)
         os.kill(int(st["pid"]), 0)
+        return st
     except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def spawn(*cmd):
+    with contextlib.suppress(OSError):
+        subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         start_new_session=True)
+
+
+def pom_block(st):
+    """Remaining time is worked out from ends_at, so the 2 s tick is enough."""
+    if not st:
         return None
     phase = st.get("phase")
     if phase == "wait":
@@ -210,11 +249,116 @@ def pom_block():
     else:
         rem = max(0, st.get("ends_at", 0) - time.time())
     m, s = divmod(int(-(-rem // 1)), 60)
+    total = st.get("total") or 0
+    left = rem / total if total > 0 else 1.0
+    # Time made visible: a bar of the time gone, and a colour that turns as the
+    # phase runs out (work: green → yellow → red; a break turns peach near its end)
+    cells = 6
+    gone = min(cells, max(0, round((1 - left) * cells)))
+    bar = "▰" * gone + "▱" * (cells - gone)
     icon = "󰔟" if phase == "work" else "󰅶"
-    color = {"work": "#f38ba8", "short": "#a6e3a1", "long": "#89b4fa"}[phase]
+    if phase == "work":
+        color = "#a6e3a1" if left > 0.5 else "#f9e2af" if left > 0.2 else "#f38ba8"
+    else:
+        color = "#fab387" if left <= 0.2 else {"short": "#a6e3a1", "long": "#89b4fa"}[phase]
     if st.get("paused"):
         icon, color = "󰏤", "#6c7086"
-    return {"name": "pom", "full_text": f"{icon} {m:02d}:{s:02d}", "color": color}
+    return {"name": "pom", "full_text": f"{icon} {m:02d}:{s:02d} {bar}", "color": color}
+
+
+_inbox_cache = (None, 0)
+
+
+def inbox_block():
+    """Captured lines ("- …") still in the inbox; re-read only when it changes."""
+    global _inbox_cache
+    try:
+        mtime = os.stat(INBOX).st_mtime
+    except OSError:
+        return None
+    if mtime != _inbox_cache[0]:
+        try:
+            with open(INBOX, encoding="utf-8", errors="replace") as f:
+                n = sum(1 for line in f if line.startswith("- "))
+        except OSError:
+            return None
+        _inbox_cache = (mtime, n)
+    n = _inbox_cache[1]
+    if not n:
+        return None
+    color = "#a6adc8" if n <= 5 else "#f9e2af" if n <= 15 else "#fab387"
+    return {"name": "inbox", "full_text": f"󰚇 {n}", "color": color}
+
+
+_focus_ending = None   # "since" of the focus mode we already asked to end
+
+
+def focus_block(pom):
+    global _focus_ending
+    try:
+        with open(FOCUS_STATE) as f:
+            st = json.load(f)
+    except (OSError, ValueError):
+        return None
+    since = st.get("since", time.time())
+    phase = pom.get("phase") if pom else None
+    reason = None
+    if phase == "work" and not st.get("seen_work"):
+        st["seen_work"] = True                     # its pomodoro is running
+        with contextlib.suppress(OSError):
+            tmp = f"{FOCUS_STATE}.{os.getpid()}"
+            with open(tmp, "w") as f:
+                json.dump(st, f)
+            os.replace(tmp, FOCUS_STATE)
+    elif st.get("seen_work") and phase != "work":
+        reason = "Pomodoro done: break time"
+    if time.time() - since > FOCUS_MAX:
+        reason = "On for 3 hours"
+    if reason:
+        if _focus_ending != since:                 # once, not every tick
+            _focus_ending = since
+            spawn(FOCUS_MODE, "off", reason)
+        return None
+    mins = int((time.time() - since) // 60)
+    return {"name": "focus", "full_text": f"󰂛 focus {mins}m", "color": "#cba6f7"}
+
+
+_active_since = None   # start of the current stretch without a break
+_nudged_at = None
+
+
+def _idle_seconds():
+    _xkb_init()
+    return _xkb_d.screen().root.screensaver_query_info().idle / 1000
+
+
+def nudge_block(pom):
+    """Hyperfocus guard: how long since the last real pause."""
+    global _active_since, _nudged_at
+    now = time.time()
+    try:
+        idle = _idle_seconds()
+    except Exception:
+        return None
+    if idle >= IDLE_RESET:                         # away (or locked): that was a break
+        _active_since = _nudged_at = None
+        return None
+    if pom and pom.get("phase") in ("work", "short", "long", "wait"):
+        _active_since, _nudged_at = now, None      # the pomodoro takes care of breaks
+        return None
+    if _active_since is None:
+        _active_since = now - idle
+    streak = now - _active_since
+    if streak >= NUDGE_AFTER and (_nudged_at is None or now - _nudged_at >= NUDGE_AGAIN):
+        _nudged_at = now
+        spawn("notify-send", "-a", "Break", "-u", "normal", "-i", "appointment-soon",
+              f"{int(streak // 60)} min without a break",
+              "Stand up, water, look out of the window: 5 minutes.\n"
+              "Click the timer in the bar to start a pomodoro.")
+    if streak < NUDGE_SHOW:
+        return None
+    color = "#a6adc8" if streak < NUDGE_AFTER else "#fab387" if streak < 90 * 60 else "#f38ba8"
+    return {"name": "nudge", "full_text": f"󰥔 {int(streak // 60)}m", "color": color}
 
 
 # ── Click listener ────────────────────────────────────────────────────────────
@@ -246,6 +390,20 @@ def click_listener():
                     stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL,
                 )
+            elif ev.get("name") == "inbox":
+                if ev.get("button") == 3:
+                    vault = urllib.parse.quote(os.path.basename(VAULT.rstrip("/")))
+                    spawn("xdg-open", f"obsidian://open?vault={vault}&file=99_Input%2FInbox")
+                else:
+                    spawn(CAPTURE)
+            elif ev.get("name") == "focus":
+                spawn(FOCUS_MODE, "off")
+            elif ev.get("name") == "nudge":
+                global _active_since, _nudged_at
+                if ev.get("button") == 3:
+                    _active_since, _nudged_at = time.time(), None
+                else:
+                    spawn("python3", POM, "start")
             elif ev.get("name") == "keyboard":
                 subprocess.Popen(
                     [KBD_TOGGLE],
@@ -286,11 +444,21 @@ def main():
             continue
 
         blocks.insert(1, bt_block())         # after wireless
+        pom = pom_state()
+        ib = inbox_block()
+        if ib:
+            blocks.insert(0, ib)
         cb = claude_block()
         if cb:
             blocks.insert(0, cb)             # leftmost: easy to spot
+        fb = focus_block(pom)
+        if fb:
+            blocks.insert(0, fb)             # leftmost of all while it's on
         blocks.insert(-1, layout_block())    # before tztime
-        pb = pom_block()
+        nb = nudge_block(pom)
+        if nb:
+            blocks.insert(-1, nb)
+        pb = pom_block(pom)
         if pb:
             blocks.insert(-1, pb)            # next to the clock
 

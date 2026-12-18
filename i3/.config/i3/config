@@ -120,8 +120,12 @@ workspace $ws10 output $mon_laptop
 
 # Alt+N on the workspace you're already on jumps back to the previous one
 workspace_auto_back_and_forth yes
-#: Back to the previous workspace
-bindsym $mod+Escape workspace back_and_forth
+# Alt+Esc: back to the window you were just in, on any workspace or monitor
+# (again: return). Covers the old "previous workspace" too: its window is the
+# one you were in. scripts/focus-last.py; the recorder runs once per i3.
+#: Back to the previous window (again: return)
+bindsym $mod+Escape exec --no-startup-id ~/.config/i3/scripts/focus-last.py
+exec_always --no-startup-id ~/.config/i3/scripts/focus-last.py daemon
 
 # ── App → workspace ───────────────────────────────────────────────────────────
 # Find a window's class with: xprop WM_CLASS (then click the window)
@@ -135,6 +139,8 @@ assign [class="(?i)^(mpv|vlc)$"]                number $ws6
 for_window [class="(?i)^spotify$"]              move container to workspace number $ws6
 assign [class="(?i)^(kicad|eeschema|pcbnew|gerbview)$"] number $ws7
 assign [class="(?i)stm32cube|microxplorer"]     number $ws7
+# Arduino IDE 2 and Saleae Logic 2, as on Windows and macOS
+assign [class="(?i)^(arduino ide|logic)$"]      number $ws7
 for_window [workspace="^7: eda$"]               layout tabbed
 
 # ── Applications ──────────────────────────────────────────────────────────────
@@ -220,6 +226,10 @@ bindsym $mod+v split v
 
 # ── Layout ────────────────────────────────────────────────────────────────────
 bindsym $mod+f         fullscreen toggle
+# Focus mode: fullscreen + notifications held back + a pomodoro, all at once;
+# ends by itself when the pomodoro's work phase does (scripts/focus-mode.py)
+#: Focus mode on / off (fullscreen, no notifications, pomodoro)
+bindsym $mod+Shift+f   exec --no-startup-id ~/.config/i3/scripts/focus-mode.py
 #: Stacked layout
 bindsym $mod+s         layout stacking
 #: Tabbed layout
@@ -325,6 +335,15 @@ mode "  resize  " {
 }
 #: Resize mode (hjkl / arrows, Esc to leave)
 bindsym $mod+r mode "  resize  "
+
+# ── Passthrough Mode ──────────────────────────────────────────────────────────
+# All other keys go to the focused app (VNC, VMs, remote desktops), as GlazeWM's
+# wm-toggle-pause and AeroSpace's passthrough mode on the same key.
+mode "  passthrough  " {
+    bindsym $mod+Shift+Escape mode "default"
+}
+#: Pause all i3 keys until pressed again
+bindsym $mod+Shift+Escape mode "  passthrough  "
 
 # ── Bar ───────────────────────────────────────────────────────────────────────
 bar {
