@@ -30,6 +30,9 @@ ALIAS = {"return": "enter", "esc": "escape", "grave": "`", "backtick": "`",
          "backspace": "backspace", "print": "print"}
 MOD_ORDER = ["ctrl", "alt", "shift", "win"]
 
+# Keys the WM leaves alone because the OS already does the same thing
+NATIVE = {"windows": {"alt+tab": "(Windows Alt+Tab)"}}
+
 
 def norm(parts):
     parts = [ALIAS.get(p.lower(), p.lower()) for p in parts if p]
@@ -121,6 +124,8 @@ def main():
         path = find_repo(a.root, p)
         if path:
             maps[p] = {k: v for k, v in READ[p](path).items() if "alt" in k.split("+")}
+            for k, v in NATIVE.get(p, {}).items():
+                maps[p].setdefault(k, v)
         else:
             missing.append(p)
     if missing:
