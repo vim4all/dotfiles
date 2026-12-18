@@ -143,6 +143,7 @@ The default is **dev-claude**: Claude on top (~75 %), a shell below. Use the ful
 | 8 | Need a throwaway shell (no clutter in the session)? | `Ctrl+a t` (scratch popup; `Ctrl+a t` again hides it, it keeps running) |
 | 9 | Long focus block | `Alt+Shift+F` **focus mode**: fullscreen, notifications held back, a Pomodoro starts; it ends by itself at the break (or `Alt+Shift+F` again). Just the timer: `Ctrl+a w` (or `pom start`, or click it in the i3 bar). The i3 bar shows the time left with a bar that fills up and turns green → yellow → red |
 | 10 | Pulled away (a message, a question)? | Back to where you were: `Alt+Esc` (again: return) |
+| 11 | Stepping away from a project | `Ctrl+a W`: one line on what you were in the middle of. It stays pinned in the tmux bar (`📌 …`) and pops up when you come back to the session, even after a reboot. Focus mode asks for it at the break |
 
 Moving around inside the session: `Ctrl+H J K L` between panes, `Ctrl+a z` zooms one pane
 (again to unzoom), `Ctrl+a Enter` scrolls back (`q` leaves).
@@ -366,6 +367,7 @@ then `3: ref`, two per workspace.
 | `S` | **serial monitor**: pick a port → picocom (`Ctrl+B Ctrl+X` quits) |
 | `w` | Pomodoro timer (again inside it: hide) |
 | `i` | **capture a thought** to the Obsidian inbox (like `Alt+N`) |
+| `W` | **where was I**: a note for this session, pinned in the bar and shown when you come back |
 | `a` | [music and audiobooks](#music-and-audiobooks) popup (again inside it: hide) |
 | `n` | full dev layout in this folder |
 | `/` | key cheat sheet |
@@ -476,7 +478,7 @@ Descriptions live in the configs: a `#: text` line right above an i3 `bindsym`, 
 - **Login opens the picker** (`dev`, the [project picker](#project-picker) in fzf): `Enter` open ·
   `Ctrl+R` resume Claude · `Ctrl+K` kill · `Esc` plain shell. Skip it once with `ssh -t host 'DEV_NO_PICKER=1 bash -l'`.
 - **`Ctrl+a m` menu**: the same tools full screen, same letters as `Ctrl+a`, then a letter:
-  `t` scratch · `g` lazygit · `o` open file · `e` vifm · `r` run script · `S` serial · `i` capture · `w` Pomodoro · `p` PDF · `a` music · `/` keys;
+  `t` scratch · `g` lazygit · `o` open file · `e` vifm · `r` run script · `S` serial · `W` where was I · `i` capture · `w` Pomodoro · `p` PDF · `a` music · `/` keys;
   then tmux: `z` zoom · `s` sessions · `n` next window · `d` detach.
 - **Auto-zoom**: while an SSH client under 120 columns looks at a window, its Claude pane is zoomed;
   it unzooms when the phone detaches (`Ctrl+a z` on the phone keeps it unzoomed). tmux 3.2 has no
