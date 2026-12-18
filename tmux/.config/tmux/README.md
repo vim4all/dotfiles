@@ -54,6 +54,7 @@ which belongs to the window manager (i3 / GlazeWM / AeroSpace). Full rules: the 
 | `prefix + S` | Serial monitor |
 | `prefix + w` | Pomodoro timer |
 | `prefix + i` | Capture a thought to the Obsidian inbox |
+| `prefix + W` | Where was I: a note for this session (pinned in the bar, shown when you come back; `scripts/note.sh`) |
 | `prefix + n` | Dev layout at current path |
 | `prefix + /` | Key cheat sheet |
 | `prefix + m` | Phone menu (the same tools full screen) |
