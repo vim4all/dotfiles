@@ -122,7 +122,8 @@ has every key; this section is about *when* to use which.
    screen, on the same workspace, and tmux has restored the sessions (Claude panes come back with
    `claude --continue`). Telegram and Discord open on `5: chat`.
 2. **Glance at the i3 bar** (top left): `⚠ name` = a Claude session waits for an answer,
-   `✓ name` = one finished. Click to jump there.
+   `✓ name` = one finished. Click to jump there. `󰚇 3` = three captured thoughts wait in the
+   Obsidian inbox (right click opens it).
 3. **Pull other machines' changes** to these dotfiles when you worked elsewhere: `cd ~/dotfiles && ./sync.sh`.
 
 ### A programming session
@@ -140,7 +141,8 @@ The default is **dev-claude**: Claude on top (~75 %), a shell below. Use the ful
 | 6 | Review and commit: stage hunks, write the message, push | `Ctrl+a g` (lazygit popup) |
 | 7 | Look at a file yourself | `Ctrl+a o` (fuzzy pick → nvim) · `Ctrl+a e` (vifm) · `Ctrl+a c` (VimCommander) |
 | 8 | Need a throwaway shell (no clutter in the session)? | `Ctrl+a t` (scratch popup; `Ctrl+a t` again hides it, it keeps running) |
-| 9 | Long focus block | `Ctrl+a w` → Pomodoro (or `pom start`, or click it in the i3 bar); the time shows in the tmux and i3 bars, phase ends pop up a notification |
+| 9 | Long focus block | `Alt+Shift+F` **focus mode**: fullscreen, notifications held back, a Pomodoro starts; it ends by itself at the break (or `Alt+Shift+F` again). Just the timer: `Ctrl+a w` (or `pom start`, or click it in the i3 bar). The i3 bar shows the time left with a bar that fills up and turns green → yellow → red |
+| 10 | Pulled away (a message, a question)? | Back to where you were: `Alt+Esc` (again: return) |
 
 Moving around inside the session: `Ctrl+H J K L` between panes, `Ctrl+a z` zooms one pane
 (again to unzoom), `Ctrl+a Enter` scrolls back (`q` leaves).
@@ -188,7 +190,10 @@ Put the project's commands into scripts at its root — `run_build.sh`, `run_fla
 
 ### Notes and ideas
 
-- **A thought mid-work:** `Alt+N`, type, `Enter` → appended to `99_Input/Inbox.md` with a timestamp. You stay where you were.
+- **A thought mid-work:** `Alt+N` (in tmux, also over SSH: `Ctrl+a i`), type, `Enter` → appended to `99_Input/Inbox.md` with a timestamp. You stay where you were. The i3 bar counts what waits there (`󰚇 3`).
+- **No break for a long time:** without a Pomodoro, the i3 bar shows `󰥔 35m` after 30 minutes of
+  keyboard/mouse use with no 5-minute pause, and at 50 minutes (then every 20) a notification
+  suggests a break. Click it to start a Pomodoro, right click if you just had a break.
 - **Look something up in the vault:** `Alt+O` shows Obsidian over everything; `Alt+O` again hides it.
 - **Sort the inbox:** `claude-notes` in any shell, then "sort my Inbox".
 
@@ -277,9 +282,10 @@ and tmux stays off it. The same rules apply on Windows (GlazeWM) and macOS (Aero
 |---|---|
 | `Alt+H J K L` / `+Shift` | focus / move (arrows work too) |
 | `Alt+1…0` / `+Shift` | go to / move window to workspace |
-| `Alt+Esc` | previous workspace (so does pressing the current workspace's number) |
+| `Alt+Esc` | back to the previous **window**, on any workspace or monitor (again: return) |
 | `Alt+Shift+Q` | close window |
 | `Alt+F` | fullscreen |
+| `Alt+Shift+F` | focus mode: fullscreen + notifications held back + Pomodoro; off at the break or on the same key |
 | `Alt+B` / `Alt+V` | next window opens to the right / below |
 | `Alt+S` · `W` · `E` | stacking · tabbed · toggle split |
 | `Alt+Shift+Space` / `Alt+Space` | float / unfloat · focus tiling ↔ floating |
@@ -298,6 +304,7 @@ and tmux stays off it. The same rules apply on Windows (GlazeWM) and macOS (Aero
 | `Super+Space` or ``Alt+` `` | keyboard layout us ↔ ua |
 | `Alt+Shift+S` | screenshot area with arrows/marks → paste (`shot`; `shot -d 3` waits 3 s) |
 | `Alt+Shift+C` · `R` · `E` | reload · restart · exit i3 |
+| `Alt+Shift+Esc` | pause all i3 keys until pressed again (VNC, VMs, remote desktops) |
 
 Over VNC, the `Alt` keys reach i3 without fullscreen; TigerVNC fullscreen (`Ctrl+Alt+Enter`) also passes `Super` keys through.
 
@@ -314,7 +321,7 @@ with fewer screens (undocked, VNC) everything falls back to the one available.
 | `Alt+4` | `4: web` | DP | |
 | `Alt+5` | `5: chat` | laptop | Telegram, Discord, Thunderbird (tabbed; Telegram + Discord start at login) |
 | `Alt+6` | `6: media` | VGA | mpv, VLC, Spotify |
-| `Alt+7` | `7: eda` | DP | KiCad, STM32CubeMX |
+| `Alt+7` | `7: eda` | DP | KiCad, STM32CubeMX, Arduino IDE, Saleae Logic |
 | `Alt+8` `9` | spare | any | |
 | `Alt+0` | `10: sys` | laptop | monitoring: btop, lazydocker |
 
@@ -353,6 +360,7 @@ then `3: ref`, two per workspace.
 | `r` | **run a project script** (`run_*.sh`); `Ctrl+a r` `Enter` repeats the last one |
 | `S` | **serial monitor**: pick a port → picocom (`Ctrl+B Ctrl+X` quits) |
 | `w` | Pomodoro timer (again inside it: hide) |
+| `i` | **capture a thought** to the Obsidian inbox (like `Alt+N`) |
 | `a` | [music and audiobooks](#music-and-audiobooks) popup (again inside it: hide) |
 | `n` | full dev layout in this folder |
 | `/` | key cheat sheet |
@@ -463,7 +471,7 @@ Descriptions live in the configs: a `#: text` line right above an i3 `bindsym`, 
 - **Login opens the picker** (`dev`, the [project picker](#project-picker) in fzf): `Enter` open ·
   `Ctrl+R` resume Claude · `Ctrl+K` kill · `Esc` plain shell. Skip it once with `ssh -t host 'DEV_NO_PICKER=1 bash -l'`.
 - **`Ctrl+a m` menu**: the same tools full screen, same letters as `Ctrl+a`, then a letter:
-  `t` scratch · `g` lazygit · `o` open file · `e` vifm · `r` run script · `S` serial · `w` Pomodoro · `p` PDF · `a` music · `/` keys;
+  `t` scratch · `g` lazygit · `o` open file · `e` vifm · `r` run script · `S` serial · `i` capture · `w` Pomodoro · `p` PDF · `a` music · `/` keys;
   then tmux: `z` zoom · `s` sessions · `n` next window · `d` detach.
 - **Auto-zoom**: while an SSH client under 120 columns looks at a window, its Claude pane is zoomed;
   it unzooms when the phone detaches (`Ctrl+a z` on the phone keeps it unzoomed). tmux 3.2 has no

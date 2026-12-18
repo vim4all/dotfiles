@@ -53,6 +53,7 @@ which belongs to the window manager (i3 / GlazeWM / AeroSpace). Full rules: the 
 | `prefix + r` | Run a project `run_*.sh` (last-run first: `prefix + r Enter` repeats) |
 | `prefix + S` | Serial monitor |
 | `prefix + w` | Pomodoro timer |
+| `prefix + i` | Capture a thought to the Obsidian inbox |
 | `prefix + n` | Dev layout at current path |
 | `prefix + /` | Key cheat sheet |
 | `prefix + m` | Phone menu (the same tools full screen) |
