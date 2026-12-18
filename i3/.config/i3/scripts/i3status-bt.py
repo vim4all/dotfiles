@@ -19,6 +19,11 @@ Focus block: focus mode is on (focus-mode.py, Alt+Shift+F) and for how long.
 Ends focus mode when the pomodoro's work phase is over, or after 3 h.
 Click: end it now.
 
+Tip block: today's tool to try (`learn`, keys package), from
+~/.local/state/keys/tip.json; gone once you've used it. Click: when it helps ·
+right click: not for me · middle click: another one. "🔍 N to decide": tools
+whose two-week trial is over; click: the review (keep / drop / later).
+
 Break nudge: minutes of keyboard/mouse use without a 5-minute pause and with
 no pomodoro running, shown from 30 min; at 50 min (then every 20) a
 notification suggests a break. Click: start a pomodoro · right click: I just
@@ -52,6 +57,11 @@ CAPTURE = os.path.expanduser("~/.config/i3/scripts/quick-capture.sh")
 FOCUS_MODE = os.path.expanduser("~/.config/i3/scripts/focus-mode.py")
 FOCUS_STATE = os.path.expanduser("~/.cache/focus-mode.json")
 FOCUS_MAX = 3 * 3600   # focus mode forgotten on: end it anyway
+
+LEARN = os.path.expanduser("~/.local/bin/learn")
+TIP_FILE = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"),
+                        "keys", "tip.json")
+TERM = os.path.expanduser("~/.config/i3/scripts/term.sh")
 
 NUDGE_SHOW = 30 * 60   # show the "without a break" block from here
 NUDGE_AFTER = 50 * 60  # first break notification
@@ -290,6 +300,28 @@ def inbox_block():
     return {"name": "inbox", "full_text": f"󰚇 {n}", "color": color}
 
 
+_tip = None
+
+
+def tip_blocks():
+    """[tip, decide] blocks from learn's tip.json (learn watch refreshes it)."""
+    global _tip
+    try:
+        with open(TIP_FILE) as f:
+            t = json.load(f)
+    except (OSError, ValueError):
+        return []
+    _tip = t.get("tip")
+    out = []
+    if _tip:
+        s = f"{_tip['key']} · {_tip['what']}"
+        out.append({"name": "tip", "full_text": "💡 " + (s if len(s) <= 52 else s[:51] + "…"),
+                    "color": "#f9e2af"})
+    if t.get("decide"):
+        out.append({"name": "decide", "full_text": f"🔍 {t['decide']} to decide", "color": "#fab387"})
+    return out
+
+
 _focus_ending = None   # "since" of the focus mode we already asked to end
 
 
@@ -396,6 +428,18 @@ def click_listener():
                     spawn("xdg-open", f"obsidian://open?vault={vault}&file=99_Input%2FInbox")
                 else:
                     spawn(CAPTURE)
+            elif ev.get("name") == "tip":
+                button = ev.get("button")
+                if button == 3:
+                    spawn(LEARN, "skip")
+                elif button == 2:
+                    spawn(LEARN, "next")
+                elif _tip:
+                    spawn("notify-send", "-a", "Learn", "-u", "normal",
+                          f"💡 {_tip['key']}", f"{_tip['what']}\n\n{_tip.get('when', '')}".strip()
+                          + "\n\nRight click: not for me · middle click: another one")
+            elif ev.get("name") == "decide":
+                spawn(TERM, LEARN, "review")
             elif ev.get("name") == "focus":
                 spawn(FOCUS_MODE, "off")
             elif ev.get("name") == "nudge":
@@ -445,6 +489,8 @@ def main():
 
         blocks.insert(1, bt_block())         # after wireless
         pom = pom_state()
+        for b in reversed(tip_blocks()):
+            blocks.insert(0, b)              # after the inbox
         ib = inbox_block()
         if ib:
             blocks.insert(0, ib)

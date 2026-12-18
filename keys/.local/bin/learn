@@ -1,0 +1,603 @@
+#!/usr/bin/env python3
+"""learn: get to know the tools in these dotfiles one at a time, then keep or drop them.
+
+  1. A tip a day: one tool you have never used, in the i3 bar and the tmux bar
+     (💡 key: what it does). It goes away as soon as you use it once.
+  2. Hints at the right moment: doing something the long way (lazygit typed in
+     a shell, a run of Alt+arrows, cd ../../..) pops up the shortcut, at most
+     one hint per 30 min and each one only a few times.
+  3. Two-week trial: a tool you tried is reviewed 14 days later with how often
+     you used it: keep it, drop it (its binding is commented out in the
+     config), or another two weeks.
+
+  learn                 today's tip, with when it helps
+  learn next            another tip now (today's goes back in the pile)
+  learn skip            "not for me": today's tip goes to the review as a drop
+  learn review          decide on the tools whose trial is over
+  learn status          everything: on trial, kept, dropped, skipped
+  learn update          refresh the tip and trials (the bars call this)
+  learn tmux            the tmux status text (#(learn tmux), refreshes if stale)
+  learn watch           (i3 exec_always) hints from key presses and shell history
+
+Usage comes from `keys` (~/.local/state/keys/usage.log) and ~/.bash_history.
+State: ~/.local/state/keys/learn.json; the bar reads tip.json next to it.
+"""
+import fcntl
+import hashlib
+import importlib.util
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+from importlib.machinery import SourceFileLoader
+
+_here = os.path.dirname(os.path.realpath(__file__))
+_loader = SourceFileLoader("keys", os.path.join(_here, "keys"))
+_spec = importlib.util.spec_from_loader("keys", _loader)
+K = importlib.util.module_from_spec(_spec)
+_loader.exec_module(K)
+
+STATE_FILE = os.path.join(K.STATE, "learn.json")
+TIP_FILE = os.path.join(K.STATE, "tip.json")
+HIST = os.path.expanduser("~/.bash_history")
+FOCUS_MODE = os.path.expanduser("~/.cache/focus-mode.json")
+TRIAL = 14 * 86400
+HINT_GAP = 30 * 60        # at most one hint per …
+HINT_MAX = 3              # each hint shown at most this often
+DAY_STARTS = 4            # a "day" runs from 4:00, so a late night is still today
+
+# Tools worth knowing, most useful first. kind key: (src, id) as `keys` logs it;
+# kind shell: a regex on commands in bash history. `when` is the moment it helps.
+CATALOG = [
+    dict(id="i3:Alt+Escape", kind="key", src="i3", kid="default/Alt+Escape", key="Alt+Esc",
+         what="back to the window you were just in (again: return)",
+         when="After a quick look at chat or the browser: Alt+Esc and you're back where you were."),
+    dict(id="tmux:W", kind="key", src="tmux", kid="prefix/W", key="Ctrl+a W",
+         what="where was I: a note for this session",
+         when="Before you get up or switch projects: one line on what you were in the middle of. It greets you when you come back."),
+    dict(id="i3:Alt+n", kind="key", src="i3", kid="default/Alt+n", key="Alt+N",
+         what="park a thought in the Obsidian inbox",
+         when="An idea or a to-do pops up mid-task: Alt+N, type, Enter. It's saved and you stay on task."),
+    dict(id="i3:Alt+Shift+f", kind="key", src="i3", kid="default/Alt+Shift+f", key="Alt+Shift+F",
+         what="focus mode: fullscreen, quiet, a Pomodoro",
+         when="Starting something that needs 25 quiet minutes. It ends by itself at the break."),
+    dict(id="tmux:i", kind="key", src="tmux", kid="prefix/i", key="Ctrl+a i",
+         what="park a thought from tmux (also from the phone)",
+         when="Same as Alt+N, without leaving the terminal, also over SSH."),
+    dict(id="tmux:o", kind="key", src="tmux", kid="prefix/o", key="Ctrl+a o",
+         what="open any file here by typing part of its name",
+         when="Instead of cd-ing around to find a file to edit."),
+    dict(id="tmux:g", kind="key", src="tmux", kid="prefix/g", key="Ctrl+a g",
+         what="lazygit in a popup, in this folder",
+         when="Instead of typing lazygit: it opens over your pane and is gone when you quit."),
+    dict(id="tmux:r", kind="key", src="tmux", kid="prefix/r", key="Ctrl+a r",
+         what="run a project's run_*.sh (last one first)",
+         when="Build / flash / test again: Ctrl+a r Enter repeats the last script."),
+    dict(id="i3:Alt+slash", kind="key", src="i3", kid="default/Alt+slash", key="Alt+/",
+         what="search every key, Enter runs it",
+         when="When you know what you want but not the key: type a word."),
+    dict(id="i3:Alt+Shift+v", kind="key", src="i3", kid="default/Alt+Shift+v", key="Alt+Shift+V",
+         what="clipboard history: paste something copied earlier",
+         when="You copied two things and need the first one again."),
+    dict(id="i3:Alt+Tab", kind="key", src="i3", kid="default/Alt+Tab", key="Alt+Tab",
+         what="find any window by typing its name",
+         when="Lost a window somewhere on 10 workspaces: Alt+Tab, type part of its title."),
+    dict(id="tmux:z", kind="key", src="tmux", kid="prefix/z", key="Ctrl+a z",
+         what="zoom this pane to full size (again: back)",
+         when="Reading a long Claude answer or log in a small pane."),
+    dict(id="tmux:Enter", kind="key", src="tmux", kid="prefix/Enter", key="Ctrl+a Enter",
+         what="scroll back, select with v, copy with y",
+         when="Copying an error message or a path from output above."),
+    dict(id="tmux:S", kind="key", src="tmux", kid="prefix/S", key="Ctrl+a S",
+         what="serial monitor: pick a port, picocom opens",
+         when="Watching a board's UART output."),
+    dict(id="i3:Alt+minus", kind="key", src="i3", kid="default/Alt+minus", key="Alt+- / Alt+Shift+-",
+         what="scratchpad: hide a window, bring it back over everything",
+         when="A window you need now and then (a calculator, notes) without giving it a workspace."),
+    dict(id="sh:zi", kind="shell", rx=r"^zi(\s|$)", key="zi",
+         what="pick a frequent folder with fzf",
+         when="When you don't remember the folder's name well enough for z."),
+    dict(id="sh:dev", kind="shell", rx=r"^dev(\s|$)", key="dev",
+         what="project picker in any terminal (Alt+P without i3)",
+         when="Over SSH, in VNC, or in a terminal you already have."),
+    dict(id="sh:extract", kind="shell", rx=r"^extract\s", key="extract FILE",
+         what="unpack any archive",
+         when="Instead of remembering tar / unzip / 7z flags."),
+    dict(id="sh:pom-stats", kind="shell", rx=r"^pom\s+stats", key="pom stats",
+         what="your Pomodoros per day and week",
+         when="Friday afternoon: how did the week go?"),
+    dict(id="sh:keys-stats", kind="shell", rx=r"^keys\s+stats", key="keys stats",
+         what="which keys you use, which never",
+         when="Once a month, to see what's worth learning or removing."),
+]
+
+# Hints: (id, tool it suggests, what triggers it, title, body)
+HINTS = [
+    ("lazygit", "tmux:g", r"^lazygit\s*$", "Ctrl+a g opens lazygit",
+     "In a popup over your pane, in this folder, gone when you quit."),
+    ("vifm", None, r"^vifm(\s|$)", "Ctrl+a e opens vifm",
+     "In a popup in this folder; ZZ closes it. (Ctrl+a c: VimCommander)"),
+    ("cd-up", None, r"^cd\s+(\.\./){2,}", "z gets there in one go",
+     "z part-of-the-name jumps to any folder you've been in; zi to pick one."),
+    ("extract", "sh:extract", r"^(tar\s+-?x|unzip\s|7z\s+x)", "extract FILE unpacks any archive",
+     "No flags to remember: tar.gz, zip, 7z, xz, zst …"),
+    ("serial", "tmux:S", r"^(picocom|minicom|screen\s+/dev/tty)", "Ctrl+a S: serial monitor",
+     "Pick the port from a list, picocom opens in a new window."),
+    ("run-script", "tmux:r", r"^(\./|bash\s+|sh\s+)run_\S*\.sh", "Ctrl+a r runs run_*.sh",
+     "From any pane; Ctrl+a r Enter repeats the last one, output stays in the shell pane."),
+    ("focus-hop", "i3:Alt+Escape", None, "Alt+Esc: back to the last window",
+     "Hopping with Alt+arrows? Alt+Esc jumps straight back to where you were, Alt+1…0 to a workspace."),
+]
+FOCUS_KEYS = {f"default/Alt+{k}" for k in ("Left", "Right", "Up", "Down", "h", "j", "k", "l")}
+HOP_COUNT, HOP_SECONDS = 8, 12
+
+# Never offered from the automatic list: hardware keys, modes, rarely needed
+# (hjkl: you move with the arrows, which do the same; pane resizing is rare)
+SKIP_RX = re.compile(r"XF86|F9|F10|Shift\+[0-9]$|Alt\+[89]$|Shift\+[cre]$|^\[|resize|"
+                     r"BackSpace$|Shift\+Escape|C-[a-z]$|prefix/[RIUYHJKLhjkly]$|prefix/(Left|Right|Up|Down)$|M-|"
+                     r"Alt\+(Shift\+)?[hjkl]$|Alt\+Shift\+minus$")
+
+
+# ── state ─────────────────────────────────────────────────────────────────────
+def load():
+    try:
+        with open(STATE_FILE) as f:
+            st = json.load(f)
+    except (OSError, ValueError):
+        st = {}
+    st.setdefault("items", {})
+    st.setdefault("hints", {})
+    return st
+
+
+def save(st):
+    os.makedirs(K.STATE, exist_ok=True)
+    tmp = f"{STATE_FILE}.{os.getpid()}"
+    with open(tmp, "w") as f:
+        json.dump(st, f, indent=1)
+    os.replace(tmp, STATE_FILE)
+
+
+def today(now=None):
+    return time.strftime("%Y-%m-%d", time.localtime((now or time.time()) - DAY_STARTS * 3600))
+
+
+def notify(title, body, urgency="low"):
+    if sys.platform == "darwin":
+        subprocess.run(["osascript", "-e", "on run argv", "-e",
+                        "display notification (item 2 of argv) with title (item 1 of argv)",
+                        "-e", "end run", title, body], capture_output=True)
+    else:
+        subprocess.run(["notify-send", "-a", "Learn", "-u", urgency, title, body],
+                       capture_output=True)
+
+
+# ── usage ─────────────────────────────────────────────────────────────────────
+def history():
+    """[(epoch, command)] from bash history; lines before timestamps began are skipped."""
+    out, t = [], 0
+    try:
+        for line in open(HIST, errors="replace"):
+            line = line.rstrip("\n")
+            if re.fullmatch(r"#\d{9,}", line):
+                t = int(line[1:])
+            elif line and t:
+                out.append((t, line))
+    except OSError:
+        pass
+    return out
+
+
+class Usage:
+    def __init__(self):
+        self.log = []                                   # (t, src, id) single presses
+        self.folded = {}                                # (src, id) → (count, last)
+        try:
+            for line in open(K.LOG):
+                p = line.split()
+                if len(p) == 3 and p[0].isdigit():
+                    self.log.append((int(p[0]), p[1], K.token_key(p[2])))
+                elif len(p) == 4 and p[0].isdigit() and p[3].isdigit():
+                    self.folded[(p[1], K.token_key(p[2]))] = (int(p[3]), int(p[0]))
+        except OSError:
+            pass
+        self.hist = history()
+
+    def uses(self, item, since=0):
+        """(count, last use) of a catalogue item since `since`."""
+        n, last = 0, 0
+        if item["kind"] == "key":
+            k = (item["src"], item["kid"])
+            if since == 0 and k in self.folded:
+                n, last = self.folded[k]
+            for t, src, kid in self.log:
+                if (src, kid) == k and t >= since:
+                    n, last = n + 1, max(last, t)
+        else:
+            rx = re.compile(item["rx"])
+            for t, cmd in self.hist:
+                if t >= since and rx.search(cmd.strip()):
+                    n, last = n + 1, max(last, t)
+        return n, last
+
+
+def catalogue():
+    """CATALOG, then every other never-used binding (with its config description).
+    Key items whose binding is gone from the config are left out."""
+    bound = {(b["src"], b["id"]): b for b in K.all_bindings()}
+    own = K.OWN_TMUX()
+    items = [c for c in CATALOG if c["kind"] == "shell" or (c["src"], c["kid"]) in bound]
+    have = {(c.get("src"), c.get("kid")) for c in items}
+    for (src, kid), b in bound.items():
+        if (src, kid) in have or SKIP_RX.search(kid) or (src == "tmux" and kid not in own):
+            continue
+        items.append(dict(id=f"{src}:{kid}", kind="key", src=src, kid=kid, key=b["key"],
+                          what=b["desc"], when=""))
+        have.add((src, kid))
+    return items
+
+
+# ── update: tip of the day, trials ────────────────────────────────────────────
+def update(st=None, force_next=False):
+    st = st or load()
+    now, day = time.time(), today()
+    items = catalogue()
+    by_id = {c["id"]: c for c in items}
+    u = Usage()
+    it = st["items"]
+
+    # Offered (tip or hint) and used since: it's on trial now
+    for iid, rec in it.items():
+        if rec.get("status") == "offered" and iid in by_id:
+            n, _ = u.uses(by_id[iid], rec.get("offered", now))
+            if n:
+                rec.update(status="trial", tried=now, review=now + TRIAL)
+                notify(f"✓ Tried: {by_id[iid]['key']}",
+                       "On trial for two weeks; then `learn review` asks if it stays.")
+                if st.get("tip", {}).get("id") == iid:
+                    st["tip"] = {"id": None, "day": day}
+
+    # Today's tip: a new day (or `learn next`) puts an untried one back in the pile
+    tip = st.get("tip") or {}
+    if tip.get("id") and (tip.get("day") != day or force_next):
+        rec = it.get(tip["id"], {})
+        if rec.get("status") == "offered":
+            rec["status"] = "new"
+        tip = {}
+    if not tip or (tip.get("day") != day) or force_next:
+        def fresh(c):
+            rec = it.get(c["id"], {})
+            if rec.get("status") not in (None, "new"):
+                return False
+            return u.uses(c)[0] == 0                       # never used: worth showing
+        pool = [c for c in items if fresh(c)]
+        pool.sort(key=lambda c: it.get(c["id"], {}).get("shown", 0))   # stable: catalogue order
+        if pool:
+            c = pool[0]
+            rec = it.setdefault(c["id"], {})
+            rec.update(status="offered", offered=now, shown=rec.get("shown", 0) + 1)
+            tip = {"id": c["id"], "day": day}
+        else:
+            tip = {"id": None, "day": day}
+    st["tip"] = tip
+
+    due = [iid for iid, rec in it.items()
+           if (rec.get("status") == "trial" and rec.get("review", now + 1) <= now)
+           or rec.get("status") == "skipped"]
+    c = by_id.get(tip.get("id"))
+    out = {"updated": now, "decide": len(due),
+           "tip": dict(key=c["key"], what=c["what"], when=c.get("when", "")) if c else None}
+    save(st)
+    tmp = f"{TIP_FILE}.{os.getpid()}"
+    with open(tmp, "w") as f:
+        json.dump(out, f)
+    os.replace(tmp, TIP_FILE)
+    return out
+
+
+def read_tip(max_age=None):
+    try:
+        with open(TIP_FILE) as f:
+            t = json.load(f)
+        if max_age is None or time.time() - t.get("updated", 0) < max_age:
+            return t
+    except (OSError, ValueError):
+        pass
+    return None
+
+
+def tmux_text():
+    t = read_tip(max_age=120)
+    if t is None:
+        with _lock("update", wait=False) as ok:
+            t = update() if ok else (read_tip() or {})
+    parts = []
+    if t.get("tip"):
+        s = f"{t['tip']['key']}: {t['tip']['what']}"
+        parts.append("#[fg=#f9e2af]💡 " + (s if len(s) <= 48 else s[:47] + "…") + "  ")
+    if t.get("decide"):
+        parts.append(f"#[fg=#fab387]🔍 {t['decide']} to decide  ")
+    return "".join(parts)
+
+
+class _lock:
+    def __init__(self, name, wait=True):
+        os.makedirs(K.STATE, exist_ok=True)
+        self.f = open(os.path.join(K.STATE, f"learn-{name}.lock"), "w")
+        self.wait = wait
+
+    def __enter__(self):
+        try:
+            fcntl.flock(self.f, fcntl.LOCK_EX | (0 if self.wait else fcntl.LOCK_NB))
+            return True
+        except OSError:
+            return False
+
+    def __exit__(self, *a):
+        self.f.close()
+
+
+# ── review ────────────────────────────────────────────────────────────────────
+def disable(item):
+    """Comment out an item's binding in the config; returns a message."""
+    if item["kind"] != "key":
+        return "nothing to remove (a shell command)"
+    if item["src"] == "i3":
+        path = os.path.realpath(K.I3CONF)
+        want = item["kid"].split("/", 1)[1]
+        var = {}
+
+        def match(line):
+            m = re.match(r"\s*set\s+(\$\w+)\s+(.*)", line)
+            if m:
+                var[m.group(1)] = m.group(2).strip()
+            m = re.match(r"\s*bindsym\s+((?:--\S+\s+)*)(\S+)\s", line)
+            if not m or line.rstrip().endswith("\\"):
+                return False
+            combo = m.group(2)
+            for k in sorted(var, key=len, reverse=True):
+                combo = combo.replace(k, var[k])
+            *mods, sym = combo.split("+")
+            return K.i3_combo(mods, sym) == want
+    else:
+        path = os.path.realpath(K.HOME + "/.tmux.conf")
+        table, key = item["kid"].split("/", 1)
+
+        def match(line):
+            m = re.match(r'\s*bind(?:-key)?((?:\s+-[nr]|\s+-N\s+"[^"]*"|\s+-T\s+\S+)*)\s+(\S+)\s', line)
+            if not m:
+                return False
+            t = "root" if "-n" in m.group(1).split() else \
+                (re.search(r"-T\s+(\S+)", m.group(1)) or [None, "prefix"])[1]
+            return t == table and K.unescape_key(m.group(2)) == key
+    try:
+        lines = open(path).read().split("\n")
+    except OSError:
+        return f"can't read {path}"
+    hits = [i for i, line in enumerate(lines) if match(line)]
+    if len(hits) != 1:
+        return "a built-in key: nothing to remove" if not hits else f"found {len(hits)} lines, left alone: {path}"
+    i = hits[0]
+    lines[i] = f"# off (learn review {time.strftime('%Y-%m-%d')}): " + lines[i]
+    with open(path, "w") as f:
+        f.write("\n".join(lines))
+    return f"commented out in {path.replace(K.HOME, '~')} line {i + 1}"
+
+
+def review():
+    st = load()
+    update(st)
+    st = load()
+    by_id = {c["id"]: c for c in catalogue()} | {c["id"]: c for c in CATALOG}
+    u = Usage()
+    due = [(iid, rec) for iid, rec in st["items"].items()
+           if (rec.get("status") == "trial" and rec.get("review", 1e18) <= time.time())
+           or rec.get("status") == "skipped"]
+    if not due:
+        print("Nothing to decide yet. On trial:")
+        status(st, only=("trial",))
+        return
+    print(f"{K.C['yel']}{len(due)} to decide{K.C['off']}   k keep · d drop (comments the key out) · "
+          "l two more weeks · Enter later\n")
+    edited = set()
+    for iid, rec in due:
+        c = by_id.get(iid)
+        if not c:
+            rec["status"] = "dropped"
+            continue
+        n, last = u.uses(c, rec.get("tried") or rec.get("offered", 0))
+        why = "you skipped it" if rec["status"] == "skipped" else \
+            f"used {n}× in the trial" + (f", last {K.ago(last)}" if last else "")
+        print(f"{K.C['key']}{c['key']}{K.C['off']}  {c['what']}\n  {K.C['dim']}{why}{K.C['off']}")
+        try:
+            a = input("  keep / drop / later? [k/d/l] ").strip().lower()[:1]
+        except EOFError:
+            break
+        if a == "k":
+            rec["status"] = "kept"
+        elif a == "d":
+            msg = disable(c)
+            rec["status"] = "dropped"
+            print(f"  {K.C['dim']}{msg}{K.C['off']}")
+            if "commented out" in msg:
+                edited.add(c["src"])
+        elif a == "l":
+            rec.update(status="trial", review=time.time() + TRIAL)
+        print()
+    save(st)
+    update()
+    if edited:
+        print("Reload to apply: " + " · ".join({"i3": "Alt+Shift+C (i3)", "tmux": "Ctrl+a R (tmux)"}[s]
+                                             for s in sorted(edited))
+              + ". The change is in ~/dotfiles: commit it when you're happy.")
+    try:
+        input("Enter closes. ")
+    except EOFError:
+        pass
+
+
+def status(st=None, only=None):
+    st = st or load()
+    by_id = {c["id"]: c for c in catalogue()} | {c["id"]: c for c in CATALOG}
+    u = Usage()
+    order = ("offered", "trial", "skipped", "kept", "dropped")
+    for s in order:
+        if only and s not in only:
+            continue
+        rows = [(iid, rec) for iid, rec in st["items"].items() if rec.get("status") == s]
+        if not rows:
+            continue
+        print(f"{K.C['yel']}{s}{K.C['off']}")
+        for iid, rec in rows:
+            c = by_id.get(iid, {"key": iid, "what": ""})
+            extra = ""
+            if s == "trial" and c.get("kind"):
+                n, _ = u.uses(c, rec.get("tried", 0))
+                days = max(0, int((rec.get("review", 0) - time.time()) // 86400))
+                extra = f"{n}× so far, review in {days} d"
+            print(f"  {c['key']:<22} {c['what'][:50]:<50} {K.C['dim']}{extra}{K.C['off']}")
+
+
+def show_tip():
+    t = update()
+    if not t.get("tip"):
+        print("No tip: you've seen every tool. `learn status` lists them.")
+    else:
+        tip = t["tip"]
+        print(f"💡 {K.C['key']}{tip['key']}{K.C['off']}  {tip['what']}")
+        if tip["when"]:
+            print(f"   {K.C['dim']}{tip['when']}{K.C['off']}")
+    if t.get("decide"):
+        print(f"🔍 {t['decide']} to decide: learn review")
+
+
+def skip():
+    st = load()
+    tip = st.get("tip") or {}
+    if tip.get("id"):
+        st["items"].setdefault(tip["id"], {})["status"] = "skipped"
+        st["tip"] = {"id": None, "day": today()}
+        save(st)
+    update(force_next=True)
+
+
+# ── watch: hints at the right moment ──────────────────────────────────────────
+def hint(st, hid, title, body, now):
+    """Show hint `hid` if allowed; the tool it suggests counts as offered."""
+    h = st["hints"].setdefault(hid, {"count": 0, "last": 0})
+    if h["count"] >= HINT_MAX or now - st.get("last_hint", 0) < HINT_GAP or os.path.exists(FOCUS_MODE):
+        return False
+    tool = next((t for i, t, *_ in HINTS if i == hid), None)
+    if tool:
+        c = next((c for c in CATALOG if c["id"] == tool), None)
+        if c and Usage().uses(c, now - 14 * 86400)[0] >= 5:
+            return False                               # already a habit
+        rec = st["items"].setdefault(tool, {})
+        if rec.get("status") in (None, "new"):
+            rec.update(status="offered", offered=now)
+    h.update(count=h["count"] + 1, last=now)
+    st["last_hint"] = now
+    notify("💡 " + title, body)
+    return True
+
+
+def watch():
+    disp = os.environ.get("DISPLAY", "x")
+    lockf = open(os.path.join(K.STATE, "learn-watch-" + hashlib.md5(disp.encode()).hexdigest()[:8] + ".lock"), "w")
+    try:
+        fcntl.flock(lockf, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        return                                         # already watching this display
+    pos = {K.LOG: _size(K.LOG), HIST: _size(HIST)}
+    hops, last_update = [], 0
+    rx = [(i, re.compile(r), t, b) for i, _, r, t, b in HINTS if r]
+    hist_t = 0
+    while True:
+        now = time.time()
+        for path in (K.LOG, HIST):
+            size = _size(path)
+            if size < pos[path]:
+                pos[path] = 0                          # rewritten (log folded, history trimmed)
+            if size == pos[path]:
+                continue
+            with open(path, errors="replace") as f:
+                f.seek(pos[path])
+                new = f.read()
+                pos[path] = f.tell()
+            st = None
+            for line in new.splitlines():
+                if path == K.LOG:
+                    p = line.split()
+                    if len(p) == 3 and p[1] == "i3" and K.token_key(p[2]) in FOCUS_KEYS:
+                        hops = [t for t in hops if now - t < HOP_SECONDS] + [now]
+                        if len(hops) >= HOP_COUNT:
+                            hops = []
+                            st = st or load()
+                            h = next(h for h in HINTS if h[0] == "focus-hop")
+                            hint(st, "focus-hop", h[3], h[4], now)
+                else:
+                    if re.fullmatch(r"#\d{9,}", line):
+                        hist_t = int(line[1:])
+                        continue
+                    if hist_t and now - hist_t > 120:
+                        continue                       # an old line from another shell's flush
+                    for hid, r, title, body in rx:
+                        if r.search(line.strip()):
+                            st = st or load()
+                            hint(st, hid, title, body, now)
+                            break
+            if st is not None:
+                save(st)
+        if now - last_update > 60:
+            last_update = now
+            with _lock("update", wait=False) as ok:
+                if ok:
+                    try:
+                        update()
+                    except Exception as e:             # never let the watcher die
+                        print(f"learn update: {e}", file=sys.stderr)
+        time.sleep(3)
+        if not os.environ.get("DISPLAY") or (disp.startswith(":") and not os.path.exists(
+                f"/tmp/.X11-unix/X{disp[1:].split('.')[0]}")):
+            return                                     # the X session is gone
+
+
+def _size(path):
+    try:
+        return os.path.getsize(path)
+    except OSError:
+        return 0
+
+
+def main():
+    a = sys.argv[1:]
+    cmd = a[0] if a else ""
+    if cmd in ("-h", "--help"):
+        print(__doc__.strip())
+    elif cmd == "":
+        show_tip()
+    elif cmd == "next":
+        update(force_next=True)
+        show_tip()
+    elif cmd == "skip":
+        skip()
+    elif cmd == "review":
+        review()
+    elif cmd == "status":
+        update()
+        status()
+    elif cmd == "update":
+        with _lock("update"):
+            update()
+    elif cmd == "tmux":
+        print(tmux_text())
+    elif cmd == "watch":
+        watch()
+    else:
+        sys.exit(__doc__.strip())
+
+
+if __name__ == "__main__":
+    main()

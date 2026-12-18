@@ -380,3 +380,6 @@ bindsym $mod+F10 exec --no-startup-id ~/.local/bin/gdrive mount
 bindsym $mod+slash exec --no-startup-id ~/.local/bin/keys --rofi
 # Count binding use for `keys stats` (one logger per i3, survives restarts)
 exec_always --no-startup-id ~/.local/bin/keys i3-log
+# A tool to try each day (bar: 💡), hints when doing something the long way,
+# and a keep/drop review after two weeks (`learn`; one watcher per i3)
+exec_always --no-startup-id ~/.local/bin/learn watch
