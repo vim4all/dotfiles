@@ -279,6 +279,16 @@ def _session_buses() -> list:
 
 
 def notify(title: str, body: str, urgency: str = "normal", sound: Optional[str] = None) -> None:
+    if sys.platform == "darwin":  # macOS: Notification Centre, its own sound
+        script = "display notification %s with title %s" % (json.dumps(body), json.dumps("🍅 " + title))
+        if sound:
+            script += ' sound name "Glass"'
+        try:
+            subprocess.Popen(["osascript", "-e", script], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except OSError:
+            pass
+        tmux("display-message", "-d", "4000", f"🍅 {title} — {body}")
+        return
     buses = _session_buses() or [os.environ.get("DBUS_SESSION_BUS_ADDRESS", "")]
     for bus in buses:
         env = dict(os.environ, DBUS_SESSION_BUS_ADDRESS=bus) if bus else None

@@ -28,6 +28,11 @@ while [ $# -gt 0 ]; do
   shift
 done
 
+# macOS: one clipboard, no displays, no PRIMARY: pbcopy / pbpaste (text)
+if [ "$(uname)" = Darwin ]; then
+  if [ "$OUT" = 1 ]; then exec pbpaste; else exec pbcopy; fi
+fi
+
 # The cookie file that opens display $1: Xorg takes gdm's or ~/.Xauthority,
 # Xtigervnc only the one it was started with (-auth), so try each
 auth() {

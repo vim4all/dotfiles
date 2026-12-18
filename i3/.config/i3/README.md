@@ -11,7 +11,9 @@ workspaces, Obsidian overlay. Reload after edits with `Alt + Shift + C`.
 | `scripts/term.sh` | terminal launcher: kitty; gnome-terminal on VNC `:1` (no GPU) or as fallback (`-d DIR`, optional command) |
 | `scripts/obsidian-toggle.py` | show/hide Obsidian as a centered scratchpad overlay |
 | `scripts/quick-capture.sh` | rofi prompt → append a line to `99_Input/Inbox.md` in the vault |
-| `scripts/i3status-bt.py` | bar status: i3status wrapper adding Bluetooth + layout blocks |
+| `scripts/i3status-bt.py` | bar status: i3status wrapper adding Bluetooth, layout, Claude, Pomodoro (time bar), inbox count, focus mode and break-nudge blocks |
+| `scripts/focus-mode.py` | `Alt + Shift + F`: fullscreen + dunst paused + Pomodoro; the bar ends it when the work phase does |
+| `scripts/focus-last.py` | `Alt + Esc`: back to the previously focused window (`daemon` records focus, one per i3) |
 | `scripts/monitors.sh` | xrandr layout VGA → DP → LVDS (left to right) at login; links nouveau PRIME provider, detects output names |
 | `scripts/rofi-bluetooth.sh` | rofi Bluetooth menu |
 | `scripts/toggle-kbd.py` | toggle keyboard layout us ↔ ua (XKB) |
@@ -69,6 +71,8 @@ with `claude --continue`; `Ctrl + O` opens the folder (or the session's folder) 
 | `Alt + Shift + H J K L` / arrows | move window |
 | `Alt + B` / `V` | split horizontal / vertical |
 | `Alt + F` | fullscreen |
+| `Alt + Shift + F` | focus mode on / off (fullscreen, notifications held back, Pomodoro) |
+| `Alt + Esc` | back to the previous window (any workspace; again: return) |
 | `Alt + S` / `W` / `E` | stacking / tabbed / toggle split |
 | `Alt + Shift + Space` | toggle floating |
 | `Alt + Space` | focus tiling ↔ floating |
@@ -99,6 +103,6 @@ with `claude --continue`; `Ctrl + O` opens the folder (or the session's folder) 
 sudo apt install i3 rofi dunst feh picom flameshot xss-lock i3lock \
                  network-manager-gnome pulseaudio-utils dex xbacklight \
                  autorandr rclone zoxide
-# kitty: curl -L https://sw.kovidgoyal.net/kitty/installer.sh | sh /dev/stdin  (→ ~/.local/kitty.app, linked in ~/.local/bin)
+# kitty: ./install.sh --deps (pinned, checksum-verified tarball → ~/.local/kitty.app, linked in ~/.local/bin)
 ```
 Fonts: JetBrainsMono Nerd Font.
