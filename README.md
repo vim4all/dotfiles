@@ -461,6 +461,36 @@ To find bindings worth dropping:
 Descriptions live in the configs: a `#: text` line right above an i3 `bindsym`, and
 `bind-key -N "text"` in tmux. A binding without one shows its command.
 
+### Learning the tools (`learn`)
+
+There's more here than anyone remembers. `learn` brings it in one tool at a time and
+lets you drop what doesn't stick, using the same key counts:
+
+1. **A tool a day.** The i3 bar and the tmux bar show one tool you've never used:
+   `💡 Alt+Esc · back to the window you were just in`. Use it once and it's gone, with a
+   "✓ Tried" notification. In the i3 bar: click = when it helps, right click = not for me,
+   middle click = another one. The most useful tools come first; after them, every other
+   unused binding.
+2. **Hints at the right moment.** Doing something the long way pops up the shortcut:
+   typing `lazygit` or `vifm` in a shell (→ `Ctrl+a g` / `Ctrl+a e`), `cd ../../..` (→ `z`),
+   `tar x…`/`unzip` (→ `extract`), `picocom` (→ `Ctrl+a S`), `./run_*.sh` (→ `Ctrl+a r`),
+   or hopping with Alt+arrows (→ `Alt+Esc`). At most one per 30 minutes, each at most three
+   times, none while focus mode is on, none for a tool that's already a habit.
+3. **Two-week trial, then decide.** A tool you tried is reviewed after 14 days: the bars show
+   `🔍 2 to decide`; click it (or run `learn review`) to see how often you used it and press
+   `k` keep, `d` drop (its binding is commented out in the config: reload, then commit),
+   `l` two more weeks. "Not for me" tools come to the review straight away.
+
+| Command | Does |
+|---|---|
+| `learn` | today's tool and when it helps |
+| `learn next` / `learn skip` | another one now / not for me |
+| `learn review` | decide on the finished trials |
+| `learn status` | everything on trial, kept, dropped, skipped |
+
+`learn watch` (started by i3) gives the hints and refreshes the tip; the tmux bar refreshes
+it on its own elsewhere (macOS, WSL). State: `~/.local/state/keys/learn.json`.
+
 ### Claude Code
 
 | What | How |
@@ -735,7 +765,7 @@ repo inside WSL, because of the symlinks). kitty reads `linux.conf` or `macos.co
 | `pdf` | `.local/bin/pdf` | open PDFs in zathura on the screen you're looking at (desk or VNC); without arguments a fuzzy picker (`Ctrl+a p`) |
 | `mpv` | `.config/mpv/mpv.conf`, `input.conf`, `scripts/dir-media-only.lua` | video player: Catppuccin OSD, vim keys (`h`/`l` seek, `,`/`.` frame step, `o` loop, `s` screenshot → `~/Pictures/mpv`), resumes where you stopped; `mpv DIR` plays only the folder's media files, in natural order; `install.sh` makes it the default for videos |
 | `clip` | `.local/bin/clip`, `shot`, `.config/greenclip.toml` | one clipboard for both X displays (desk and VNC), used by tmux, nvim, the shell; `shot` screenshot → clipboard; clipboard history settings (daemon on the desk only) |
-| `keys` | `.local/bin/keys`, `keys-log` | key cheat sheet (`Alt+/`, `Ctrl+a /`) and usage counting (`keys stats`) |
+| `keys` | `.local/bin/keys`, `keys-log`, `learn` | key cheat sheet (`Alt+/`, `Ctrl+a /`), usage counting (`keys stats`), and [a tool a day, hints, keep/drop trials](#learning-the-tools-learn) (`learn`) |
 | `nvim` | `.config/nvim/` | submodule → Neovim_lua_config |
 
 ### System settings (`system/`, not stowed)
