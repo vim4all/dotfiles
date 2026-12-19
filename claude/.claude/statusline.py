@@ -1,13 +1,18 @@
 #!/usr/bin/env python3
-"""Claude Code status line: model · context · project/branch · 5h / weekly limits.
+"""Claude Code status line: model · account · context · 5h / weekly limits · project/branch.
 
 Reads the status-line JSON from stdin (https://code.claude.com/docs/en/statusline).
-Example:  Opus 5.5 · ctx 34% · myproj  main · 5h 12% 2h13m · wk 69% 1d19h
+Example:  Opus 5.5 · alex · ctx 34% · 5h 12% 2h13m · wk 69% 1d19h · myproj  feat/long…
+The account is the e-mail name of the login in CLAUDE_CONFIG_DIR, one colour per
+config dir. Project and branch come last and are shortened, so a narrow pane cuts
+them rather than the limits. Before the first reply of a session Claude Code sends
+no limits; then the last saved ones for this account are shown, dimmed.
 Both limits show the time until they reset; refreshed every refreshInterval (60 s).
 The 5h timer turns yellow/red when the current pace would use up the limit first.
 The limits are also saved for hooks/limit_guard.py, which stops Claude near 99%.
 """
 import json
+import re
 import os
 import subprocess
 import sys
@@ -25,7 +30,12 @@ C = {
     "green": (166, 227, 161),
     "yellow": (249, 226, 175),
     "red":   (243, 139, 168),
+    "peach": (250, 179, 135),
+    "teal":  (148, 226, 213),
+    "sky":   (137, 220, 235),
 }
+ACCOUNT_COLOURS = ["peach", "teal", "sky", "yellow"]   # ~/.claude, ~/.claude-2, -3, …
+DIR_MAX, BRANCH_MAX, ACCOUNT_MAX = 14, 18, 8
 
 
 def col(name: str, s: str) -> str:
@@ -73,10 +83,63 @@ def branch(cwd: str) -> str:
         return ""
 
 
+def shorten(s: str, n: int) -> str:
+    """Cut s to n characters plus "…", at a - _ . or space boundary when one is near."""
+    if len(s) <= n:
+        return s
+    cut = max(s.rfind(c, 0, n) for c in "-_. ")
+    return s[: cut if cut >= n // 2 else n] + "…"
+
+
+def short_branch(br: str) -> str:
+    """feature/DCR-123-add-long-thing -> f/DCR-123-add-long…"""
+    *prefix, last = br.split("/")
+    prefix = [p[:1] for p in prefix]
+    return "/".join(prefix + [shorten(last, BRANCH_MAX - sum(len(p) + 1 for p in prefix))])
+
+
+def config_dir() -> str:
+    return (os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude")).rstrip("/")
+
+
+def account() -> str:
+    """Short, coloured name of the logged-in account: the part of its e-mail before @."""
+    conf = config_dir()
+    path = os.path.join(conf, ".claude.json")
+    if not os.path.exists(path):          # default dir keeps it in ~/.claude.json
+        path = os.path.expanduser("~/.claude.json")
+    try:
+        with open(path) as f:
+            acc = json.load(f).get("oauthAccount") or {}
+    except (OSError, ValueError):
+        return ""
+    name = (acc.get("emailAddress") or "").split("@")[0] or acc.get("displayName") or ""
+    name = re.split(r"[._+-]", name)[0]   # alex.smith -> alex
+    if not name:
+        return ""
+    num = conf.rsplit("-", 1)[-1]
+    idx = int(num) - 1 if num.isdigit() else 0
+    return col(ACCOUNT_COLOURS[idx % len(ACCOUNT_COLOURS)], shorten(name, ACCOUNT_MAX))
+
+
+def limits_path() -> str:
+    return os.path.join(LIMITS_DIR, os.path.basename(config_dir()) + ".json")
+
+
+def load_limits() -> dict:
+    """Last saved limits of this account, keeping only windows that have not reset yet."""
+    try:
+        with open(limits_path()) as f:
+            limits = json.load(f).get("rate_limits") or {}
+    except (OSError, ValueError):
+        return {}
+    return {k: v for k, v in limits.items()
+            if isinstance(v, dict) and (v.get("resets_at") or 0) > time.time()}
+
+
 def save_limits(limits: dict) -> None:
     """Write rate_limits for limit_guard.py, one file per account (config dir)."""
-    conf = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude")
-    path = os.path.join(LIMITS_DIR, os.path.basename(conf.rstrip("/")) + ".json")
+    path = limits_path()
     try:
         os.makedirs(LIMITS_DIR, exist_ok=True)
         fd, tmp = tempfile.mkstemp(dir=LIMITS_DIR, suffix=".tmp")
@@ -99,30 +162,37 @@ def main() -> None:
     if model:
         parts.append(col("mauve", model))
 
+    acc = account()
+    if acc:
+        parts.append(acc)
+
     ctx = (data.get("context_window") or {}).get("used_percentage")
     if ctx is not None:
         parts.append(col("dim", "ctx ") + col(level(ctx), f"{ctx:.0f}%"))
 
-    cwd = data.get("cwd") or (data.get("workspace") or {}).get("current_dir") or os.getcwd()
-    where = col("blue", os.path.basename(cwd.rstrip("/")) or "/")
-    br = branch(cwd)
-    if br:
-        where += " " + col("dim", f" {br}")
-    parts.append(where)
-
     limits = data.get("rate_limits") or {}
+    stale = not limits
     if limits:
         save_limits(limits)
+    else:
+        limits = load_limits()
     for key, label in (("five_hour", "5h"), ("seven_day", "wk")):
         win = limits.get(key) or {}
         pct = win.get("used_percentage")
         if pct is None:
             continue
-        seg = col("dim", f"{label} ") + col(level(pct), f"{pct:.0f}%")
+        seg = col("dim", f"{label} ") + col("dim" if stale else level(pct), f"{pct:.0f}%")
         if win.get("resets_at"):
             tint = pace(pct, win["resets_at"], 5 * 3600) if key == "five_hour" else "dim"
             seg += col(tint, f" {until(win['resets_at'])}")
         parts.append(seg)
+
+    cwd = data.get("cwd") or (data.get("workspace") or {}).get("current_dir") or os.getcwd()
+    where = col("blue", shorten(os.path.basename(cwd.rstrip("/")) or "/", DIR_MAX))
+    br = branch(cwd)
+    if br:
+        where += " " + col("dim", f" {short_branch(br)}")
+    parts.append(where)
 
     print(col("dim", " · ").join(parts))
 
