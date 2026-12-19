@@ -6,7 +6,7 @@
 set -euo pipefail
 cd "$(dirname "$(realpath "$0")")"
 
-PACKAGES=(bash git i3 i3status dunst picom rofi kitty btop bat lazygit vifm lazydocker tmux tmux_workspaces music pdf mpv clip claude opencode vimcommander vnc direnv ssh keys maint gdrive nvim)
+PACKAGES=(bash git i3 i3status dunst picom rofi kitty btop flameshot fontconfig solaar bat lazygit vifm lazydocker tmux tmux_workspaces music pdf mpv clip claude opencode vimcommander vnc direnv ssh keys maint gdrive nvim)
 
 DEPS=0
 SEL=()
@@ -27,11 +27,12 @@ if [ "$DEPS" = 1 ]; then
     cmus cava playerctl libmpv1 mpv zathura poppler-utils ffmpeg python3-mutagen \
     bear \
     python3-xlib python3-dbus libnotify-bin btop ipython3 picocom psmisc \
-    gnome-terminal tigervnc-standalone-server
+    gnome-terminal tigervnc-standalone-server solaar
   # bear: compile_commands.json for Makefile projects (clangd)
   # python3-xlib/-dbus: i3status-bt.py, toggle-kbd.py · libnotify-bin: notify-send
   # ipython3, btop: resurrect + stowed config · picocom/psmisc (fuser): serial.sh
   # gnome-terminal + tigervnc: VNC display :1 (term.sh falls back to gnome-terminal)
+  # solaar: Logitech mouse (MX Master side buttons → PageUp/PageDown, solaar package)
   # Tools not in 22.04's apt (or too old there): pinned versions, checked
   # against these sha256 sums, so every machine gets the same, untampered
   # binary. To update one: bump the version, download it, put its sha256 here.
@@ -127,6 +128,8 @@ mkdir -p ~/.claude/hooks ~/.config/opencode
 mkdir -p ~/.config/systemd/user
 # nor autostart: apps add their own entries there ("start with the system")
 mkdir -p ~/.config/autostart
+# nor solaar: it keeps per-device settings (serials, button diversion) in config.json
+mkdir -p ~/.config/solaar
 
 # Stow refuses to overwrite real files; list conflicts first so nothing is lost
 if ! stow --no --verbose=0 --target="$HOME" "${PACKAGES[@]}" 2>/tmp/stow-check.$$; then
@@ -144,6 +147,13 @@ DBUS_SESSION_BUS_ADDRESS="unix:path=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/bus" 
 # not needed under i3. `systemctl --user unmask` it to bring it back.
 DBUS_SESSION_BUS_ADDRESS="unix:path=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/bus" \
   systemctl --user mask --now snap.snapd-desktop-integration.snapd-desktop-integration.service >/dev/null 2>&1 || true
+# Firefox (snap) reads user.js from its profile folder, whose name is random: copy it into
+# every profile that has none yet (a copy, not a link: the snap may not follow links out)
+for prof in ~/snap/firefox/common/.mozilla/firefox/*/; do
+  [ -f "$prof/prefs.js" ] || continue
+  if [ ! -e "$prof/user.js" ]; then cp firefox/user.js "$prof/user.js" && echo "Firefox: added user.js to $prof"
+  elif ! cmp -s firefox/user.js "$prof/user.js"; then echo "Firefox: $prof/user.js differs from firefox/user.js — left alone"; fi
+done
 command -v batcat >/dev/null && batcat cache --build >/dev/null   # bat picks up the Catppuccin theme (delta has its own)
 
 # Pre-commit hook (gitleaks + private patterns) for this repo and the nvim submodule
