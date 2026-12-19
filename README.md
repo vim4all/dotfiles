@@ -766,7 +766,16 @@ repo inside WSL, because of the symlinks). kitty reads `linux.conf` or `macos.co
 | `mpv` | `.config/mpv/mpv.conf`, `input.conf`, `scripts/dir-media-only.lua` | video player: Catppuccin OSD, vim keys (`h`/`l` seek, `,`/`.` frame step, `o` loop, `s` screenshot → `~/Pictures/mpv`), resumes where you stopped; `mpv DIR` plays only the folder's media files, in natural order; `install.sh` makes it the default for videos |
 | `clip` | `.local/bin/clip`, `shot`, `.config/greenclip.toml` | one clipboard for both X displays (desk and VNC), used by tmux, nvim, the shell; `shot` screenshot → clipboard; clipboard history settings (daemon on the desk only) |
 | `keys` | `.local/bin/keys`, `keys-log`, `learn` | key cheat sheet (`Alt+/`, `Ctrl+a /`), usage counting (`keys stats`), and [a tool a day, hints, keep/drop trials](#learning-the-tools-learn) (`learn`) |
+| `btop` | `.config/btop/btop.conf`, `themes/catppuccin_mocha.theme` | system monitor (`Alt+0`): Catppuccin theme, process tree |
+| `flameshot` | `.config/flameshot/` | screenshot tool behind `shot`: thicker pen (6) |
+| `fontconfig` | `.config/fontconfig/conf.d/` | JetBrains Mono unhinted, so GTK terminals and apps match kitty |
+| `solaar` | `.config/solaar/rules.yaml`, `pagekey.py` | MX Master side buttons: Forward = PageUp, Back = PageDown, repeating while held. Needs both buttons set to *Diverted* in Solaar (Key/Button Diversion); that setting lives in `config.json`, which stays local |
 | `nvim` | `.config/nvim/` | submodule → Neovim_lua_config |
+
+`firefox/user.js` is not stowed: snap Firefox keeps it in a profile folder with a random name, so
+`install.sh` copies it into each profile that has none (and only reports one that differs). It turns on
+software WebRender, because hardware WebRender froze Firefox on the external monitor behind PRIME
+(Mesa DRI3). Changed it in a profile? Copy it back into `firefox/user.js`.
 
 ### System settings (`system/`, not stowed)
 
@@ -807,6 +816,7 @@ This repo is public, so anything personal lives next to it, not in it:
 | `~/.config/rclone/shared-drive.env` | optional shared Google Drive for `rclone-shared.service`: `SHARED_DRIVE_ID`, `SHARED_MOUNT`, `SHARED_NAME` | you |
 | `~/.config/rclone/rclone.conf` | Google tokens | `rclone config` |
 | `~/.ssh/config.local` | your SSH hosts | `install.sh` (commented template) |
+| `~/.config/solaar/config.json` | per-device mouse settings (serial numbers, button diversion) | Solaar |
 | `~/.vnc/passwd` | VNC password | `vncpasswd` |
 | `~/.claude/.credentials.json`, `~/.claude.json`, history | Claude login and sessions | Claude Code |
 | `**/.claude/settings.local.json` | per-project Claude permissions | Claude Code (git-ignored) |
