@@ -25,7 +25,7 @@ WM = {"linux": "i3", "windows": "GlazeWM", "macos": "AeroSpace"}
 
 # Key names differ per WM; map them to one spelling
 ALIAS = {"return": "enter", "esc": "escape", "grave": "`", "backtick": "`",
-         "minus": "-", "oem_minus": "-", "oem_3": "`", "oem_8": "`", "/": "slash", "equal": "=", "oem_plus": "=", "mod1": "alt", "$mod": "alt", "option": "alt",
+         "minus": "-", "oem_minus": "-", "oem_3": "`", "oem_tilde": "`", "oem_question": "slash", "oem_8": "`", "/": "slash", "equal": "=", "oem_plus": "=", "mod1": "alt", "$mod": "alt", "option": "alt",
          "control": "ctrl", "cmd": "win", "mod4": "win", "super": "win",
          "backspace": "backspace", "print": "print"}
 MOD_ORDER = ["ctrl", "alt", "shift", "win"]
