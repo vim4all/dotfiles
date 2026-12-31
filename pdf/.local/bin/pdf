@@ -12,7 +12,7 @@ if [ ${#files[@]} -eq 0 ]; then
   command -v fzf >/dev/null || { echo "fzf is not installed"; exit 1; }
   FD=$(command -v fdfind || command -v fd)
   if [ -n "$FD" ]; then
-    list() { "$FD" --type f --extension pdf --hidden --follow --exclude .git --exec-batch ls -t; }
+    list() { "$FD" --type f --extension pdf --hidden --no-ignore-vcs --follow --exclude .git --exec-batch ls -t; }
   else
     list() { find . -type f -iname '*.pdf' -not -path '*/.git/*' -printf '%T@ %P\n' | sort -rn | cut -d' ' -f2-; }
   fi

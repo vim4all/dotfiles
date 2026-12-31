@@ -1,0 +1,505 @@
+#!/usr/bin/env python3
+"""Search ERR Jupiter in fzf, watch in mpv with Estonian + translated subtitles.
+
+  jupiter               ask what to search for (Up: earlier searches)
+  jupiter WORDS…        search for WORDS
+  jupiter URL           play a jupiter.err.ee link straight away
+  -t, --to LANG         second line: en (default), uk, ru, fi, de, … or none
+                        ($JUPITER_LANG changes the default)
+
+In the lists:
+  Enter   open a series / play        Ctrl+N  more results / the next older season
+  Ctrl+S  search for the typed text   Ctrl+O  open in the browser     Esc  back
+
+In mpv, besides the usual keys:
+  t       translation on / off        e       pause after every sentence on / off
+  a       replay the sentence         A / d   previous / next sentence
+
+Estonian subtitles are ERR's own; many are made by speech recognition, so they have mistakes.
+The translation is made by the University of Tartu's service (tartunlp.ai): only the
+subtitle text is sent there. It appears while you watch and is kept for the next time.
+"""
+import argparse, hashlib, html, json, os, re, shutil, subprocess, sys, threading, time
+import urllib.error, urllib.parse, urllib.request
+from pathlib import Path
+
+API = "https://services.err.ee/api"
+SUBS = "https://services.err.ee/subtitles/file/"
+TRANSLATE = "https://api.tartunlp.ai/translation/v2"
+UA = "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0"
+CACHE = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "jupiter"
+STATE = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state") / "jupiter"
+KEEP, KEEP_FILES = 3600, 60 * 86400
+LANGS = {"en": "eng", "uk": "ukr", "ru": "rus", "fi": "fin", "de": "ger", "lv": "lav", "lt": "lit",
+         "fr": "fre", "es": "spa", "sv": "swe", "no": "nor", "hu": "hun"}
+SITE_URL = re.compile(r"(?:https?://)?((?:[a-z0-9]+\.)?err\.ee)/(?:video/)?(\d+)")
+PLAYERS = ("jupiter.err.ee", "jupiterpluss.err.ee", "lasteekraan.err.ee")    # the sites yt-dlp knows
+# ERR's plain mp4: with the HLS/DASH streams mpv 0.34 hangs after seeking (resume, sentence replay)
+FORMAT = "http/bestvideo[height<=?1080]+bestaudio/best"
+
+LUA = r"""
+-- jupiter: subtitle keys, and reload of the subtitles as translations arrive
+local both, estonian, pausing, paused_at, stamp = nil, nil, false, nil, nil
+local utils = require "mp.utils"
+local function mtime() local i = both and utils.file_info(both.file); return i and (i.mtime .. ":" .. i.size) end
+mp.register_event("file-loaded", function()
+  for _, t in ipairs(mp.get_property_native("track-list")) do
+    local f = t["external-filename"] or ""
+    if t.type == "sub" and f:find("%.both%.ass$") then both = {id = t.id, file = f} end
+    if t.type == "sub" and f:find("%.et%.ass$") then estonian = {id = t.id, file = f} end
+  end
+  local use = both or estonian      -- not the copy yt-dlp adds
+  if use then mp.set_property_number("sid", use.id) end
+end)
+mp.add_periodic_timer(1, function()
+  local now = mtime()
+  if now and stamp ~= now then
+    if stamp then mp.commandv("sub-reload", both.id) end
+    stamp = now
+  end
+end)
+mp.add_key_binding("t", "jupiter-translation", function()
+  if not (both and estonian) then return end
+  local on = mp.get_property_number("sid") ~= both.id
+  mp.set_property_number("sid", on and both.id or estonian.id)
+end)
+local function go(n) return function()
+  paused_at = nil
+  mp.commandv("sub-seek", n)
+  mp.set_property_bool("pause", false)
+end end
+mp.add_key_binding("a", "jupiter-replay", go(0))
+mp.add_key_binding("A", "jupiter-previous", go(-1))
+mp.add_key_binding("d", "jupiter-next", go(1))
+mp.add_key_binding("e", "jupiter-pause", function()
+  pausing = not pausing
+  mp.osd_message("Pause after every sentence: " .. (pausing and "on (Space goes on)" or "off"))
+end)
+mp.observe_property("time-pos", "number", function(_, now)
+  if not (pausing and now) then return end
+  local stop = mp.get_property_number("sub-end")
+  if stop and now >= stop - 0.15 and now <= stop and paused_at ~= stop then
+    paused_at = stop
+    mp.set_property_bool("pause", true)
+  end
+end)
+"""
+
+ASS = """[Script Info]
+ScriptType: v4.00+
+PlayResX: 1280
+PlayResY: 720
+WrapStyle: 0
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: et,sans-serif,38,&H00FFFFFF,&H00FFFFFF,&H001B1111,&H00000000,0,0,0,0,100,100,0,0,1,2.5,0,2,80,80,28,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+"""
+
+
+class SiteError(Exception):
+    pass
+
+
+def fetch(url, data=None, timeout=20):
+    headers = {"User-Agent": UA}
+    if data is not None:
+        data, headers["Content-Type"] = json.dumps(data).encode(), "application/json"
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, data, headers), timeout=timeout) as r:
+            return r.read().decode("utf-8", "replace")
+    except urllib.error.HTTPError as e:
+        raise SiteError(f"{urllib.parse.urlsplit(url).netloc} answered {e.code}")
+    except OSError as e:
+        raise SiteError(f"cannot reach {urllib.parse.urlsplit(url).netloc}: {e}")
+
+
+def write(path, text):
+    part = path.with_name(f"{path.name}.{os.getpid()}")
+    part.write_text(text)
+    part.replace(path)
+
+
+def api(path, **params):
+    url = f"{API}/{path}?{urllib.parse.urlencode(params)}"
+    f = CACHE / (hashlib.sha1(url.encode()).hexdigest() + ".json")
+    try:
+        if time.time() - f.stat().st_mtime < KEEP:
+            return json.loads(f.read_text())
+    except (OSError, ValueError):
+        pass
+    text = fetch(url)
+    try:
+        result = json.loads(text)
+    except ValueError:
+        raise SiteError("ERR sent something that is not JSON")
+    write(f, text)
+    return result
+
+
+def clean(s):
+    """HTML → one line of plain text, without control characters (they could drive the terminal)."""
+    s = html.unescape(re.sub(r"<[^>]*>", " ", str(s or "")))
+    return " ".join("".join(c if c.isprintable() else " " for c in s).split())
+
+
+# --- ERR
+
+def content(cid):
+    return api("v2/vodContent/getContentPageData", contentId=cid, rootId=cid, page="web")["data"]
+
+
+def entry(c, episode=False):
+    when = c.get("scheduleStart") or c.get("publicStart") or 0
+    title = clean(c.get("heading"))
+    sub = clean(c.get("subHeading"))
+    if episode and sub and sub not in title:
+        title += " | " + sub
+    if episode and c.get("episode"):
+        title += f" | {c['season']}. hooaeg, {c['episode']}. osa" if c.get("season") else f" | {c['episode']}. osa"
+    m = SITE_URL.match(c.get("url") or "")
+    return {"id": int(c["id"]), "title": title, "type": c.get("type"),
+            "host": m[1] if m and m[1] in PLAYERS else PLAYERS[0],
+            "date": time.strftime("%Y-%m-%d", time.localtime(int(when))) if int(when) else ""}
+
+
+def search(query, page):
+    limit, now = 40, time.time()
+    d = api("search/getVodContents2/", type="video", options=json.dumps(
+        {"phrase": query, "page": page, "limit": limit, "offset": (page - 1) * limit}))
+    block = d.get("video") or {}
+    found = [entry(c) for c in block.get("contents") or []
+             if c.get("type") in ("series", "movie", "episode") and int(c.get("publicStart") or 0) <= now]
+    return found, page * limit < (block.get("totalFound") or 0)
+
+
+def seasons(items):
+    """Season list (years hold months) → flat list of the parts that hold episodes."""
+    for i in items or []:
+        if i.get("items"):
+            yield from seasons(i["items"])
+        else:
+            yield i
+
+
+def episodes(series, n):
+    """Episodes of the n-th newest season (from 1)."""
+    parts = list(seasons((content(series).get("seasonList") or {}).get("items")))
+    if n > len(parts):
+        return [], False
+    part = parts[n - 1]
+    if not part.get("contents"):
+        again = seasons((content(part["firstContentId"]).get("seasonList") or {}).get("items"))
+        part = next((p for p in again if p.get("contents") and p.get("firstContentId") == part["firstContentId"]), part)
+    now = time.time()
+    return [entry(c, True) for c in part.get("contents") or [] if int(c.get("publicStart") or 0) <= now], n < len(parts)
+
+
+def subtitles(main):
+    """Address of the Estonian subtitles: VA (what is said, for the hard of hearing) before ET (translation)."""
+    found = {}
+    for media in (main.get("medias") or [])[:1]:
+        for s in media.get("subtitles") or []:
+            if (s.get("src") or "").startswith(SUBS):
+                found.setdefault(s.get("srclang"), s["src"])
+    for code in ("VA", "ET"):
+        if code in found:
+            return code, found[code]
+    return None, None
+
+
+# --- subtitles
+
+def cues(vtt):
+    def sec(t):
+        n = 0.0
+        for x in t.replace(",", ".").split(":"):
+            n = n * 60 + float(x)
+        return n
+    for block in re.split(r"\r?\n\s*\r?\n", vtt):
+        m = re.search(r"([\d:.,]+)\s+-->\s+([\d:.,]+)[^\n]*\n(.*)", block, re.S)
+        if m and clean(m[3]):
+            yield sec(m[1]), sec(m[2]), clean(m[3])
+
+
+def sentences(vtt):
+    """Cues cut sentences anywhere; join them to whole sentences: [[start, end, text], …]."""
+    pieces = []                 # [start, end, text, ends a sentence]
+    for a, b, text in cues(vtt):
+        parts = re.split(r"(?<=[.?!…])[\"”»]?\s+(?=[-–\"„«]?\s?[A-ZÕÄÖÜŠŽ0-9])", text)
+        done, total = 0, sum(map(len, parts)) or 1
+        for p in parts:         # time inside a cue: by the number of letters
+            start = a + (b - a) * done / total
+            done += len(p)
+            pieces.append([start, a + (b - a) * done / total, p, p.rstrip("\"”»")[-1:] in tuple(".?!…")])
+    out, closed = [], True
+    for a, b, text, end in pieces:
+        last = out[-1] if out else None
+        gap = a - last[1] if last else 0
+        size = len(last[2]) + len(text) if last else 0
+        short = last and last[1] - last[0] < 1.5 and size <= 110      # "Tere." with what follows
+        if last and gap < 1.5 and ((not closed and size <= 170) or (closed and short)):
+            last[1], last[2] = b, last[2] + " " + text
+        else:
+            out.append([a, b, text])
+        closed = end
+    for x, y in zip(out, out[1:]):
+        x[1] = min(max(x[1], x[0] + 1), y[0])
+    return out
+
+
+def ass(lines, translated):
+    def stamp(t):
+        c = round(t * 100)
+        return f"{c // 360000}:{c // 6000 % 60:02}:{c // 100 % 60:02}.{c % 100:02}"
+    def safe(s):
+        return s.replace("\\", "/").replace("{", "(").replace("}", ")")
+    out = [ASS]
+    for a, b, text in lines:
+        second = translated.get(text)
+        out.append(f"Dialogue: 0,{stamp(a)},{stamp(b)},et,,0,0,0,,{safe(text)}"
+                   + (r"\N{\fs29\c&HAFE2F9&}" + safe(clean(second)) if second else "") + "\n")
+    return "".join(out)
+
+
+def translate(lines, lang, store, target, stop, problems):
+    """Translate from the start in small batches; rewrite the subtitle file after each."""
+    try:
+        known = json.loads(store.read_text())
+    except (OSError, ValueError):
+        known = {}
+    write(target, ass(lines, known))
+    todo = [t for t in dict.fromkeys(x[2] for x in lines) if t not in known]
+    size = 6                    # first lines quickly, then bigger batches
+    fails = 0
+    while todo and not stop.is_set():
+        batch, size_next = todo[:size], 16
+        try:
+            answer = json.loads(fetch(TRANSLATE, {"text": batch, "src": "est", "tgt": LANGS[lang]}, 60))["result"]
+            if len(answer) != len(batch):
+                raise ValueError("wrong number of lines")
+        except (SiteError, ValueError, KeyError, TypeError) as e:
+            fails += 1
+            if fails == 3:
+                problems.append(f"Translation stopped: {e}")
+                return
+            stop.wait(3 * fails)
+            continue
+        fails, size, todo = 0, size_next, todo[len(batch):]
+        known.update(zip(batch, answer))
+        write(store, json.dumps(known, ensure_ascii=False))
+        write(target, ass(lines, known))
+
+
+def play(vid, host, lang):
+    """Returns a message for the user, or ''."""
+    main = content(vid).get("mainContent") or {}
+    if main.get("type") == "series" or not main.get("medias"):
+        return "ERR has no video for this one (not out yet, or no longer available)"
+    vid = int(main["id"])
+    args, notes, stop, worker = [], [], threading.Event(), None
+    code, url = subtitles(main)
+    if url:
+        try:
+            lines = sentences(fetch(url))
+            name = re.sub(r"\W", "_", url.removeprefix(SUBS).removesuffix(".vtt"))
+            only, both = CACHE / f"{name}.et.ass", CACHE / f"{name}.{lang}.both.ass"
+            write(only, ass(lines, {}))
+            files = [only]
+            if lang != "none":
+                write(both, ass(lines, {}))
+                files.append(both)
+                worker = threading.Thread(target=translate, daemon=True, args=(
+                    lines, lang, CACHE / f"{name}.{lang}.json", both, stop, notes))
+                worker.start()
+            script = CACHE / "jupiter.lua"
+            write(script, LUA)
+            args = [f"--script={script}", *(f"--sub-file={f}" for f in files)]
+        except SiteError as e:
+            notes.append(f"No subtitles: {e}")
+        if code == "ET":
+            notes.append("These subtitles are a translation into Estonian: the speech may be in another language")
+    else:
+        notes.append("ERR has no Estonian subtitles for this one")
+    for n in notes:
+        print(n, file=sys.stderr)
+    r = subprocess.run(["mpv", "--osd-playing-msg=${media-title}", f"--ytdl-format={FORMAT}", *args,
+                        "--", f"https://{host if host in PLAYERS else PLAYERS[0]}/{vid}"])
+    stop.set()
+    if r.returncode not in (0, 4):
+        notes.append("mpv could not play it")
+    return " · ".join(notes)
+
+
+# --- lists
+
+def preview(vid):
+    d = content(vid)
+    main = d.get("mainContent") or {}
+    c = main.get("rootContent") if str(main.get("id")) != vid and isinstance(main.get("rootContent"), dict) else main
+    photo = next((t["url"] for p in main.get("photos") or [] for k, t in sorted((p.get("photoTypes") or {}).items())
+                  if t.get("w", 0) >= 300 and str(t.get("url")).startswith("https://s.err.ee/")), None)
+    cols = int(os.environ.get("FZF_PREVIEW_COLUMNS", 40))
+    if photo and shutil.which("chafa"):
+        img = CACHE / (hashlib.sha1(photo.encode()).hexdigest() + ".jpg")
+        try:
+            if not img.exists():
+                part = img.with_suffix(f".{os.getpid()}")
+                with urllib.request.urlopen(urllib.request.Request(photo, headers={"User-Agent": UA}), timeout=15) as r:
+                    part.write_bytes(r.read())
+                part.replace(img)
+            subprocess.run(["chafa", "--format=symbols", f"--size={cols}x{cols // 3}", str(img)],
+                           stderr=subprocess.DEVNULL)
+        except OSError:
+            pass
+    print(f"\n\033[1m{clean(c.get('heading'))}\033[0m  {clean(main.get('year') or '')}")
+    code = subtitles(main)[0]
+    print({"VA": "\033[32mEstonian subtitles\033[0m", "ET": "\033[33mSubtitles translated into Estonian\033[0m"}
+          .get(code, "\033[31mno Estonian subtitles\033[0m") + (" (newest episode)" if c is not main else ""))
+    print("\n" + (clean(main.get("lead")) or clean(main.get("body"))))
+
+
+def browse(label, load, lang, top=False):
+    """List from load(page) → (entries, more). Returns text to search for, or None (back)."""
+    items, page, more, pos, typed, note, want = [], 0, True, 1, "", "", True
+    while True:
+        if want:
+            want, note = False, ""
+            try:
+                for _ in range(5):  # skip empty seasons, and pages with nothing but short clips
+                    if not more:
+                        break
+                    found, more = load(page + 1)
+                    page += 1
+                    known = {x["id"] for x in items}
+                    found = [x for x in found if x["id"] not in known]
+                    items += found
+                    if found:
+                        break
+            except SiteError as e:
+                note = str(e)
+        if not items:
+            print(note or f"Nothing found: {label}", file=sys.stderr)
+            return None
+        lines = "\n".join(
+            f"{x['id']}\t\033[90m{x['date'] or '':10}\033[0m  "
+            + ("\033[36m▸ " + x["title"] + "\033[0m" if x["type"] == "series" else "  " + x["title"]) for x in items)
+        header = "Enter open / play · ^S search this · ^O browser · Esc back" \
+            + (("\n^N more results" if top else "\n^N older episodes") if more else "") + (f"\n{note}" if note else "")
+        me = " ".join("'" + s.replace("'", "'\\''") + "'" for s in (sys.executable, os.path.realpath(__file__)))
+        r = subprocess.run(
+            ["fzf", "--ansi", "--sync", "--height=100%", "--layout=reverse", "--delimiter=\t", "--with-nth=2..",
+             "--no-sort", f"--query={typed}", "--print-query", "--expect=ctrl-s,ctrl-n,ctrl-o",
+             f"--bind=load:pos({pos})", "--prompt=filter> ", "--border", f"--border-label= Jupiter: {label} ",
+             f"--header={header}", "--preview-window=right,40%,wrap,<90(down,45%,wrap)", "--preview", f"{me} --preview {{1}}"],
+            input=lines, stdout=subprocess.PIPE, text=True,
+            env={**os.environ, "SHELL": "/bin/sh", "FZF_DEFAULT_OPTS":
+                 " ".join(re.findall(r"--color[= ]\S+", os.environ.get("FZF_DEFAULT_OPTS", "")))})
+        if r.returncode not in (0, 1):      # 130: Esc
+            return None
+        out = r.stdout.split("\n")
+        typed, key = out[0], (out[1] if len(out) > 1 else "")
+        cid = out[2].split("\t")[0] if len(out) > 2 else ""
+        x = next((x for x in items if str(x["id"]) == cid), None)
+        if x:
+            pos = items.index(x) + 1
+        if key == "ctrl-n":
+            want = more
+            pos, typed = (len(items) + 1, "") if more else (pos, typed)
+        elif key == "ctrl-o":
+            if x:
+                subprocess.Popen(["xdg-open", f"https://{x['host']}/{x['id']}"], start_new_session=True,
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        elif key == "ctrl-s" or not x:
+            if typed.strip():
+                return typed.strip()
+        elif x["type"] == "series":
+            again = browse(x["title"], lambda n, s=x["id"]: episodes(s, n), lang)
+            if again:
+                return again
+        else:
+            try:
+                note = play(x["id"], x["host"], lang)
+            except SiteError as e:
+                note = str(e)
+
+
+def ask():
+    try:
+        return input("Jupiter search: ").strip()
+    except (EOFError, KeyboardInterrupt):
+        print()
+        return ""
+
+
+def main():
+    if sys.argv[1:2] == ["--preview"]:
+        try:
+            return preview(sys.argv[2])
+        except SiteError as e:
+            return print(e)
+    p = argparse.ArgumentParser(usage="jupiter [-t LANG] [WORDS… | URL]", add_help=False)
+    p.add_argument("-t", "--to", default=os.environ.get("JUPITER_LANG", "en"))
+    p.add_argument("-h", "--help", action="store_true")
+    p.add_argument("words", nargs="*")
+    opts = p.parse_args()
+    if opts.help:
+        print(__doc__.strip())
+        return 0
+    if opts.to not in (*LANGS, "none"):
+        sys.exit(f"jupiter: language “{opts.to}” is not one of: {' '.join(LANGS)} none")
+    missing = [t for t in ("mpv", "yt-dlp", "fzf") if not shutil.which(t)]
+    if missing:
+        sys.exit(f"jupiter: {', '.join(missing)} missing, run ~/dotfiles/install.sh --deps")
+    CACHE.mkdir(parents=True, exist_ok=True)
+    STATE.mkdir(parents=True, exist_ok=True)
+    for f in CACHE.iterdir():
+        if time.time() - f.stat().st_mtime > KEEP_FILES:
+            f.unlink(missing_ok=True)
+
+    import readline
+    history = STATE / "history"
+    try:
+        readline.read_history_file(history)
+    except OSError:
+        pass
+    readline.set_auto_history(False)
+    readline.set_history_length(500)
+    query = " ".join(opts.words).strip()
+    once = bool(SITE_URL.match(query))
+    query = query or ask()
+    while query:
+        link = SITE_URL.match(query)
+        if link:
+            try:
+                kind = (content(link[2]).get("mainContent") or {})
+                if str(kind.get("id")) != link[2]:      # a series page shows its newest episode
+                    again = browse("episodes", lambda n: episodes(link[2], n), opts.to)
+                    note = ""
+                else:
+                    again, note = None, play(link[2], link[1], opts.to)
+            except SiteError as e:
+                again, note = None, str(e)
+            if note:
+                print(note, file=sys.stderr)
+            if once and not again:
+                return 0
+            query, once = again or ask(), False
+            continue
+        n = readline.get_current_history_length()
+        if not n or readline.get_history_item(n) != query:
+            readline.add_history(query)
+            readline.write_history_file(history)
+        query = browse(query, lambda n, q=query: search(q, n), opts.to, top=True) or ask()
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except KeyboardInterrupt:
+        sys.exit(130)

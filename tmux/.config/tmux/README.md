@@ -24,7 +24,7 @@ prefix + I
 | `prefix + C-n` | New session |
 | `prefix + C-t` | New window |
 | `prefix + q` / `C-q` | Kill session |
-| `prefix + s` | Sessions: list and switch |
+| `prefix + s` | Sessions in coloured blocks by area with what each is about, last used first; `prefix + s Enter` goes back to the previous one (`scripts/session-pick.py`) |
 | `prefix + C-o` | Session switcher (tmux-sessionx) |
 | `prefix + C-d` | Detach client |
 | `prefix + R` | Reload config |

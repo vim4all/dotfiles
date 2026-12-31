@@ -28,6 +28,15 @@ Break nudge: minutes of keyboard/mouse use without a 5-minute pause and with
 no pomodoro running, shown from 30 min; at 50 min (then every 20) a
 notification suggests a break. Click: start a pomodoro · right click: I just
 had a break (start counting again).
+
+Temperature block: CPU package, shown only from 85 °C, red from 90 °C; when it
+stays at 93 °C or more, a notification (the laptop powers off near 100 °C).
+Click: btop. Ethernet is shown only while the cable is connected.
+
+Low battery block: on battery at 20 % or less, with a notification at 20 % and
+10 % (10 % also ends focus mode, which hides notifications). At 5 % a 60 s
+countdown, then the laptop goes to sleep; plugging in cancels it. Still
+unplugged after waking up: the countdown starts again. UPower powers off at 2 %.
 """
 
 import contextlib
@@ -67,6 +76,18 @@ NUDGE_SHOW = 30 * 60   # show the "without a break" block from here
 NUDGE_AFTER = 50 * 60  # first break notification
 NUDGE_AGAIN = 20 * 60  # then again every …
 IDLE_RESET = 5 * 60    # this long without input counts as a break
+
+TEMP_SHOW = 85         # °C: show the temperature block from here
+TEMP_RED = 90
+TEMP_ALERT = 93        # notification when it stays here …
+TEMP_TICKS = 3         # … for this many ticks (short turbo spikes don't count)
+TEMP_AGAIN = 5 * 60    # then again every …
+
+BAT = "/sys/class/power_supply/BAT0"
+BAT_LOW = 20           # %: block + notification
+BAT_CRIT = 10          # red, notification that stays, focus mode off
+BAT_SLEEP = 5          # suspend after BAT_GRACE seconds; above UPower's PowerOff (2 %)
+BAT_GRACE = 60
 
 
 # ── XKB (scripts/xkb.py, shared with toggle-kbd.py) ───────────────────────────
@@ -357,6 +378,7 @@ def focus_block(pom):
 
 _active_since = None   # start of the current stretch without a break
 _nudged_at = None
+_nudge_tick = None     # last call; a long gap means the machine was suspended
 
 
 def _idle_seconds():
@@ -366,8 +388,11 @@ def _idle_seconds():
 
 def nudge_block(pom):
     """Break guard: how long since the last real pause."""
-    global _active_since, _nudged_at
+    global _active_since, _nudged_at, _nudge_tick
     now = time.time()
+    if _nudge_tick is not None and now - _nudge_tick >= IDLE_RESET:
+        _active_since = _nudged_at = None          # suspended: that was a break too
+    _nudge_tick = now
     try:
         idle = _idle_seconds()
     except Exception:
@@ -391,6 +416,137 @@ def nudge_block(pom):
         return None
     color = "#a6adc8" if streak < NUDGE_AFTER else "#fab387" if streak < 90 * 60 else "#f38ba8"
     return {"name": "nudge", "full_text": f"󰥔 {int(streak // 60)}m", "color": color}
+
+
+_temp_path = None
+_temp_hot = 0          # ticks in a row at TEMP_ALERT or more
+_temp_alerted = None
+
+
+def _cpu_temp():
+    """CPU package temperature in °C, or None (hwmon numbers change per boot)."""
+    global _temp_path
+    try:
+        if _temp_path is None:
+            for name in glob.glob("/sys/class/hwmon/hwmon*/name"):
+                with open(name) as f:
+                    if f.read().strip() == "coretemp":
+                        _temp_path = os.path.join(os.path.dirname(name), "temp1_input")
+        if _temp_path is None:
+            return None
+        with open(_temp_path) as f:
+            return int(f.read()) // 1000
+    except (OSError, ValueError):
+        _temp_path = None
+        return None
+
+
+def temp_block():
+    global _temp_hot, _temp_alerted
+    t = _cpu_temp()
+    if t is None:
+        return None
+    _temp_hot = _temp_hot + 1 if t >= TEMP_ALERT else 0
+    now = time.monotonic()
+    if _temp_hot >= TEMP_TICKS and (_temp_alerted is None or now - _temp_alerted >= TEMP_AGAIN):
+        _temp_alerted = now
+        spawn("notify-send", "-a", "Temperature", "-u", "critical", "-i", "dialog-warning",
+              f"CPU at {t} °C", "The laptop powers off near 100 °C.\n"
+              "Stop a heavy job; click the temperature in the bar for btop.")
+    if t < TEMP_SHOW:
+        return None
+    block = {"name": "temp", "full_text": f"󰔏 {t}°C",
+             "color": "#f38ba8" if t >= TEMP_RED else "#fab387"}
+    if t >= TEMP_ALERT:
+        block["urgent"] = True
+    return block
+
+
+_bat_warned = None     # lowest level already notified (BAT_LOW, BAT_CRIT)
+_bat_deadline = None   # when to suspend
+_bat_tick = None       # last call; a long gap means the machine was suspended
+
+
+def _battery():
+    """(percent, discharging), or None without a battery."""
+    try:
+        with open(f"{BAT}/capacity") as c, open(f"{BAT}/status") as s:
+            return int(c.read()), s.read().strip() == "Discharging"
+    except (OSError, ValueError):
+        return None
+
+
+def _bat_notify(title, body, urgency="critical"):
+    spawn("notify-send", "-a", "Battery", "-u", urgency, "-i", "battery-caution", title, body)
+
+
+def _end_focus():
+    """Focus mode pauses dunst. Not while locked: queued messages would show over i3lock."""
+    if os.path.exists(FOCUS_STATE) and subprocess.run(
+            ["pgrep", "-x", "i3lock"], stdout=subprocess.DEVNULL).returncode:
+        spawn(FOCUS_MODE, "off")
+
+
+def battery_block():
+    global _bat_warned, _bat_deadline, _bat_tick
+    now = time.time()
+    if _bat_tick is not None and now - _bat_tick > 30:
+        _bat_deadline = None                       # just woke up: a full countdown again
+    _bat_tick = now
+    bat = _battery()
+    if bat is None or not bat[1] or bat[0] > BAT_LOW:
+        _bat_warned = _bat_deadline = None
+        return None
+    pct = bat[0]
+    text = f"󰂃 {pct}%"
+    if pct <= BAT_SLEEP:
+        if _bat_deadline is None:
+            _bat_deadline = now + BAT_GRACE
+            _end_focus()
+            _bat_notify(f"Battery {pct} %: going to sleep in {BAT_GRACE} s",
+                        "Plug in the charger to cancel.")
+        elif now >= _bat_deadline:
+            _bat_deadline = now + BAT_GRACE        # refused? try again after another minute
+            if os.environ.get("DISPLAY", "").split(".")[0] != ":1":   # one bar is enough, not VNC's
+                spawn("systemctl", "suspend")
+        _bat_warned = BAT_CRIT
+        text += f" sleep in {max(0, int(_bat_deadline - now))}s"
+    else:
+        _bat_deadline = None
+        if pct <= BAT_CRIT and _bat_warned != BAT_CRIT:
+            _bat_warned = BAT_CRIT
+            _end_focus()
+            _bat_notify(f"Battery {pct} %", f"Plug in the charger. The laptop goes to sleep at {BAT_SLEEP} %.")
+        elif _bat_warned is None:
+            _bat_warned = BAT_LOW
+            _bat_notify(f"Battery {pct} %", "Time to plug in the charger.", "normal")
+    block = {"name": "lowbat", "full_text": text, "color": "#f38ba8" if pct <= BAT_CRIT else "#fab387"}
+    if pct <= BAT_CRIT:
+        block["urgent"] = True
+    return block
+
+
+# ── Compact texts ─────────────────────────────────────────────────────────────
+
+def compact(blocks):
+    """Squeeze double spaces and add a short_text, which i3bar uses by itself
+    when the full texts don't fit (the 1620 px VNC screen, many blocks)."""
+    for b in blocks:
+        full = b["full_text"] = re.sub(r" {2,}", " ", b.get("full_text", "")).strip()
+        name = b.get("name")
+        short = full
+        if name == "memory":
+            short = re.sub(r"\s*([KMGT])iB.*", r"\1", full)      # used only, no total
+            b["full_text"] = full = re.sub(r" ([KMGT]iB)/(\S+ \1)", r"/\2", full)  # unit once
+        elif name == "tztime":                     # no year, no seconds
+            short = re.sub(r"\d{4}-(\d\d-\d\d) (\d\d:\d\d):\d\d", r"\1 \2", full)
+        elif name == "tip" and _tip:               # click shows the rest
+            short = f"💡 {_tip['key']}"
+        elif name == "bluetooth":
+            short = full if len(full) <= 12 else full[:11] + "…"
+        if short != full:
+            b["short_text"] = short
+    return blocks
 
 
 # ── Click listener ────────────────────────────────────────────────────────────
@@ -440,6 +596,8 @@ def click_listener():
                           + "\n\nRight click: not for me · middle click: another one")
             elif ev.get("name") == "decide":
                 spawn(TERM, LEARN, "review")
+            elif ev.get("name") == "temp":
+                spawn(TERM, "btop")
             elif ev.get("name") == "focus":
                 spawn(FOCUS_MODE, "off")
             elif ev.get("name") == "nudge":
@@ -472,6 +630,9 @@ def main():
     # Protocol header — enable click events
     header = json.loads(proc.stdout.readline())
     header["click_events"] = True
+    # i3bar freezes us (SIGSTOP) while the bar is covered, e.g. by i3lock; the
+    # break nudge would then never see the idle time and count it as work.
+    header["stop_signal"] = header["cont_signal"] = 0
     print(json.dumps(header), flush=True)
 
     # Opening bracket
@@ -487,6 +648,8 @@ def main():
         except json.JSONDecodeError:
             continue
 
+        blocks = [b for b in blocks          # ethernet: only when connected
+                  if not (b.get("name") == "ethernet" and b["full_text"].endswith(" off"))]
         blocks.insert(1, bt_block())         # after wireless
         pom = pom_state()
         for b in reversed(tip_blocks()):
@@ -497,9 +660,15 @@ def main():
         cb = claude_block()
         if cb:
             blocks.insert(0, cb)             # leftmost: easy to spot
+        tb = temp_block()
+        if tb:
+            blocks.insert(0, tb)
         fb = focus_block(pom)
         if fb:
-            blocks.insert(0, fb)             # leftmost of all while it's on
+            blocks.insert(0, fb)             # leftmost while it's on
+        lb = battery_block()
+        if lb:
+            blocks.insert(0, lb)             # leftmost of all
         blocks.insert(-1, layout_block())    # before tztime
         nb = nudge_block(pom)
         if nb:
@@ -510,7 +679,7 @@ def main():
 
         prefix = "" if first else ","
         first = False
-        print(f"{prefix}{json.dumps(blocks)}", flush=True)
+        print(f"{prefix}{json.dumps(compact(blocks))}", flush=True)
 
 
 if __name__ == "__main__":

@@ -175,7 +175,7 @@ Put the project's commands into scripts at its root — `run_build.sh`, `run_fla
 
 - Each project is its own tmux session in its own terminal; the picker puts new ones on
   `2: dev` (main screen), then `1: dev`, then `3: ref` — two per workspace.
-- Switch: `Alt+1` / `Alt+2` (workspace), `Alt+←/→` (window), or `Ctrl+a s` (all sessions, inside tmux).
+- Switch: `Alt+1` / `Alt+2` (workspace), `Alt+←/→` (window), or `Ctrl+a s` (all sessions by folder, inside tmux; `Ctrl+a s Enter` = the previous one).
 - Opening a project that's already on screen focuses it instead of opening a second copy.
 - Done with one: `Ctrl+a Ctrl+q` kills its session (or `Ctrl+K` in the picker).
 
@@ -395,7 +395,7 @@ window's idle shell pane (or a new one), so the output stays in view and Claude 
 | `Ctrl+t` | new window | | `Ctrl+g` / `Ctrl+h` | split side by side / top-bottom |
 | `PgUp` / `PgDn` | previous / next window | | `h` `j` `k` `l` / arrows | select pane |
 | `Ctrl+n` | new session | | `H J K L` | resize pane (repeatable) |
-| `s` | **sessions**: list and switch | | `Ctrl+w` | kill pane |
+| `s` | **sessions** in blocks by area, last used first; `s` `Enter` = previous one, `Tab` = by time, the view below shows its screen | | `Ctrl+w` | kill pane |
 | `Ctrl+o` | **session switcher** (fuzzy) | | | |
 | `Ctrl+d` | detach | | `Ctrl+q` | kill session |
 | `Enter` | copy mode (`v` select, `y` copy) | | `m` | phone menu |
@@ -763,7 +763,7 @@ repo inside WSL, because of the symlinks). kitty reads `linux.conf` or `macos.co
 | `maint` | `.local/bin/pc-cleanup`, `pc-cleanup.timer` | monthly cleanup of unused Docker data, with a notification; `systemctl --user enable --now pc-cleanup.timer` |
 | `gdrive` | `rclone-gdrive.service`, `rclone-shared.service`, `.local/bin/gdrive` | Google Drive at `~/GoogleDrive` (full VFS cache, memory-capped), plus the shared drive when `~/.config/rclone/shared-drive.env` exists: `systemctl --user enable --now rclone-gdrive rclone-shared` |
 | `pdf` | `.local/bin/pdf` | open PDFs in zathura on the screen you're looking at (desk or VNC); without arguments a fuzzy picker (`Ctrl+a p`) |
-| `mpv` | `.config/mpv/mpv.conf`, `input.conf`, `scripts/dir-media-only.lua` | video player: Catppuccin OSD, vim keys (`h`/`l` seek, `,`/`.` frame step, `o` loop, `s` screenshot → `~/Pictures/mpv`), resumes where you stopped; `mpv DIR` plays only the folder's media files, in natural order; `install.sh` makes it the default for videos |
+| `mpv` | `.config/mpv/mpv.conf`, `input.conf`, `scripts/dir-media-only.lua`, `.local/bin/cda`, `jupiter` | video player: Catppuccin OSD, vim keys (`h`/`l` seek, `,`/`.` frame step, `o` loop, `s` screenshot → `~/Pictures/mpv`), resumes where you stopped; `mpv DIR` plays only the folder's media files, in natural order; `install.sh` makes it the default for videos; `cda WORDS` searches cda.pl in fzf and plays the choice in mpv (`cda --help`); `jupiter WORDS` does the same for ERR Jupiter, with Estonian + translated subtitles for learning (`jupiter --help`) |
 | `clip` | `.local/bin/clip`, `shot`, `.config/greenclip.toml` | one clipboard for both X displays (desk and VNC), used by tmux, nvim, the shell; `shot` screenshot → clipboard; clipboard history settings (daemon on the desk only) |
 | `keys` | `.local/bin/keys`, `keys-log`, `learn` | key cheat sheet (`Alt+/`, `Ctrl+a /`), usage counting (`keys stats`), and [a tool a day, hints, keep/drop trials](#learning-the-tools-learn) (`learn`) |
 | `btop` | `.config/btop/btop.conf`, `themes/catppuccin_mocha.theme` | system monitor (`Alt+0`): Catppuccin theme, process tree |

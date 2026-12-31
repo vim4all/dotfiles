@@ -36,6 +36,7 @@ battery BAT0 {
     status_bat  = "󰁽"
     status_unk  = "󰂑"
     status_full = "󰁹"
+    status_idle = "󰚥"   # plugged in, held at the 75-80 % charge limit
     path        = "/sys/class/power_supply/BAT%d/uevent"
     low_threshold = 10
     threshold_type = percentage

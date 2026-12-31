@@ -1,0 +1,282 @@
+#!/usr/bin/env python3
+"""Search cda.pl in fzf and play the videos in mpv (through yt-dlp).
+
+  cda                 ask what to search for (Up: earlier searches)
+  cda WORDS…          search for WORDS
+  cda URL             play a cda.pl link straight away
+  -n, --new           newest first (default: best match)
+  -l, --long          only videos over 60 minutes (films)
+  -p, --premium       also list premium videos (they need a paid cda.pl account)
+
+In the list, typing filters what is already loaded:
+  Enter   play (Tab marks several, they play one after another)
+  Ctrl+S  search cda.pl for the typed text (Enter too, when nothing matches)
+  Ctrl+N  load the next page       Ctrl+O  open in the browser
+  Ctrl+P  show / hide premium      Esc     new search
+"""
+import argparse, hashlib, html, json, os, re, shutil, subprocess, sys, time
+import urllib.error, urllib.parse, urllib.request
+from pathlib import Path
+
+SITE = "https://www.cda.pl"
+UA = "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0"
+CACHE = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "cda"
+HISTORY = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state") / "cda/history"
+KEEP = 3600          # s; cda.pl answers 429 after a few quick searches, so pages are cached
+ENOUGH, MAX_PAGES = 5, 4   # premium videos come first: read on until 5 free ones, at most 4 pages at once
+KEEP_FILES = 7 * 86400
+VIDEO_URL = re.compile(r"(?:https?://)?(?:(?:www|m|ebd)\.)?cda\.pl/(?:video|\d+x\d+)/([0-9][0-9a-f]+)(?:[/?#]|$)")
+
+
+class SiteError(Exception):
+    pass
+
+
+class TooFast(SiteError):
+    pass
+
+
+def fetch(url):
+    req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept-Language": "pl,en;q=0.7"})
+    try:
+        with urllib.request.urlopen(req, timeout=20) as r:
+            return r.read()
+    except urllib.error.HTTPError as e:
+        if e.code == 429:
+            raise TooFast("cda.pl: too many searches in a short time (429), try again in a minute")
+        raise SiteError(f"cda.pl answered {e.code} for {url}")
+    except OSError as e:
+        raise SiteError(f"cannot reach cda.pl: {e}")
+
+
+def clean(s):
+    """HTML → one line of plain text, without control characters (they could drive the terminal)."""
+    s = html.unescape(re.sub(r"<[^>]*>", " ", html.unescape(s)))
+    return " ".join("".join(c if c.isprintable() else " " for c in s).split())
+
+
+def parse(page):
+    """Search page → (videos, is there a next page)."""
+    videos = []
+    for block in page.split('<div class="video-clip-wrapper">')[1:]:
+        m = re.search(r'class="link-title-visit" href="[^"]*/video/([0-9][0-9a-f]+)[^"]*">(.*?)</a>(.*?)</div>', block, re.S)
+        if not m:
+            continue        # a folder or an advert
+        def first(rx, text=block):
+            found = re.search(rx, text, re.S)
+            return clean(found[1]) if found else ""
+        videos.append({
+            "id": m[1], "title": clean(m[2]),
+            "quality": first(r'hd-ico-elem[^>]*>([^<]*)', m[3]),
+            "premium": "flag-video-premium" in m[3],
+            "time": first(r'class="timeElem">([^<]*)'),
+            "thumb": first(r'class="video-clip-image" src="([^"]*)"'),
+            "about": first(r'<label\s+title="([^"]*)"'),
+        })
+    return videos, "sbmBigNext" in page
+
+
+def search(query, page, opts, patient=True):
+    words = urllib.parse.quote(" ".join(query.replace("/", " ").split()), safe="")
+    params = {"s": "date" if opts.new else "best"}
+    if opts.long:
+        params["duration"] = "dlugie"
+    url = f"{SITE}/video/show/{words}" + (f"/p{page}" if page > 1 else "") + "?" + urllib.parse.urlencode(params)
+    f = CACHE / (hashlib.sha1(url.encode()).hexdigest() + ".json")
+    try:
+        if time.time() - f.stat().st_mtime < KEEP:
+            return json.loads(f.read_text())
+    except (OSError, ValueError):
+        pass
+    print(f"Searching cda.pl for “{query}”" + (f", page {page}" if page > 1 else "") + " …", file=sys.stderr)
+    for wait in (5, 10, 20, 0):
+        try:
+            text = fetch(url).decode("utf-8", "replace")
+            break
+        except TooFast:
+            if not wait or not patient:
+                raise
+            print(f"cda.pl wants a pause between searches, trying again in {wait} s …", file=sys.stderr)
+            time.sleep(wait)
+    result = parse(text)
+    if result[0]:
+        f.write_text(json.dumps(result))
+    return result
+
+
+def play(ids):
+    # plain /video/ID links, so mpv finds its saved position whichever way a video was opened
+    r = subprocess.run(["mpv", "--osd-playing-msg=${media-title}", "--", *(f"{SITE}/video/{i}" for i in ids)])
+    return r.returncode
+
+
+def preview(listing, vid):
+    v = next(x for x in json.loads(Path(listing).read_text()) if x["id"] == vid)
+    cols = int(os.environ.get("FZF_PREVIEW_COLUMNS", 40))
+    thumb = urllib.parse.urljoin("https:", v["thumb"])
+    if shutil.which("chafa") and re.match(r"https://([\w-]+\.)*2?cda\.pl/", thumb):
+        img = CACHE / (hashlib.sha1(thumb.encode()).hexdigest() + ".jpg")
+        try:
+            if not img.exists():
+                part = img.with_suffix(f".{os.getpid()}")
+                part.write_bytes(fetch(thumb))
+                part.replace(img)
+            subprocess.run(["chafa", "--format=symbols", f"--size={cols}x{cols // 3}", str(img)],
+                           stderr=subprocess.DEVNULL)
+        except (SiteError, OSError):
+            pass
+    print(f"\n\033[1m{v['title']}\033[0m")
+    print("  ".join(filter(None, [v["time"], v["quality"], "premium" if v["premium"] else ""])))
+    print(f"{SITE}/video/{v['id']}\n\n{v['about']}")
+
+
+def browse(query, opts):
+    """Show the results of a search. Returns the next thing to search for, or None."""
+    videos, page, more, pos, note = [], 0, True, 1, ""
+    listing = CACHE / f"list-{os.getpid()}.json"
+    load = True
+    typed = ""
+    try:
+        while True:
+            if load:
+                load = False
+                note = ""
+                free = 0
+                try:
+                    for n in range(MAX_PAGES):
+                        found, more = search(query, page + 1, opts, patient=not free)
+                        page += 1
+                        known = {v["id"] for v in videos}
+                        found = [v for v in found if v["id"] not in known]
+                        videos += found
+                        free += sum(not v["premium"] for v in found)
+                        if opts.premium or free >= ENOUGH or not more:
+                            break
+                except SiteError as e:
+                    if not videos:
+                        print(e, file=sys.stderr)
+                        return None
+                    note = str(e)
+            if not videos:
+                print(f"Nothing found for “{query}”", file=sys.stderr)
+                return None
+            shown = [v for v in videos if opts.premium or not v["premium"]]
+            if not shown:       # never an empty list
+                shown = videos
+                note = note or "only premium videos so far: they need a paid cda.pl account"
+            hidden = len(videos) - len(shown)
+            listing.write_text(json.dumps(videos))
+            lines = "\n".join(
+                f"{v['id']}\t\033[90m{v['time']:>8} {v['quality']:>6}\033[0m  {v['title']}"
+                + (" \033[33mpremium\033[0m" if v["premium"] else "") for v in shown)
+            header = "Enter play · Tab mark · ^S search this · ^O browser · Esc back\n" \
+                + ("^N next page · " if more else "last page · ") \
+                + (f"^P show {hidden} premium" if hidden else "^P hide premium" if opts.premium
+                   else f"{sum(v['premium'] for v in shown)} premium") \
+                + (f"\n{note}" if note else "")
+            r = subprocess.run(
+                ["fzf", "--ansi", "--multi", "--sync", "--height=100%", "--layout=reverse", "--delimiter=\t",
+                 "--with-nth=2..", "--no-sort", f"--query={typed}", "--print-query",
+                 "--expect=ctrl-s,ctrl-n,ctrl-o,ctrl-p", f"--bind=load:pos({pos})",
+                 "--prompt=filter> ", f"--border-label= cda.pl: {query} (page {page}) ", "--border",
+                 f"--header={header}", "--preview-window=right,40%,wrap,<90(down,45%,wrap)",
+                 "--preview", f"{sh(sys.executable)} {sh(os.path.realpath(__file__))} --preview {sh(str(listing))} {{1}}"],
+                input=lines, stdout=subprocess.PIPE, text=True,
+                env={**os.environ, "SHELL": "/bin/sh", "FZF_DEFAULT_OPTS": colours()})
+            if r.returncode not in (0, 1):      # 130: Esc
+                return None
+            out = r.stdout.split("\n")
+            typed, key = out[0], (out[1] if len(out) > 1 else "")
+            ids = [x.split("\t")[0] for x in out[2:] if x]
+            if ids:
+                pos = next(i for i, v in enumerate(shown, 1) if v["id"] == ids[0])
+            if key == "ctrl-n":
+                load = more
+                pos, typed = len(shown) + 1 if more else pos, ""
+            elif key == "ctrl-p":
+                opts.premium = not opts.premium
+                pos = 1
+            elif key == "ctrl-o":
+                for i in ids:
+                    subprocess.Popen(["xdg-open", f"{SITE}/video/{i}"], start_new_session=True,
+                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            elif key == "ctrl-s" or not ids:
+                if typed.strip():
+                    return typed.strip()
+            else:
+                note = "" if play(ids) in (0, 4) else "mpv could not play it" + (
+                    " (premium: needs a paid cda.pl account)"
+                    if any(v["premium"] for v in shown if v["id"] in ids) else "")
+    finally:
+        listing.unlink(missing_ok=True)
+
+
+def sh(s):
+    return "'" + s.replace("'", "'\\''") + "'"
+
+
+def colours():
+    """Only the colours of the user's FZF_DEFAULT_OPTS: its layout and keys are for other lists."""
+    return " ".join(re.findall(r"--color[= ]\S+", os.environ.get("FZF_DEFAULT_OPTS", "")))
+
+
+def ask():
+    try:
+        return input("cda.pl search: ").strip()
+    except (EOFError, KeyboardInterrupt):
+        print()
+        return ""
+
+
+def main():
+    if sys.argv[1:2] == ["--preview"]:
+        return preview(*sys.argv[2:4])
+    p = argparse.ArgumentParser(usage="cda [-n] [-l] [-p] [WORDS… | URL]", add_help=False)
+    p.add_argument("-n", "--new", action="store_true")
+    p.add_argument("-l", "--long", action="store_true")
+    p.add_argument("-p", "--premium", action="store_true")
+    p.add_argument("-h", "--help", action="store_true")
+    p.add_argument("words", nargs="*")
+    opts = p.parse_args()
+    if opts.help:
+        print(__doc__.strip())
+        return 0
+    missing = [t for t in ("mpv", "yt-dlp", "fzf") if not shutil.which(t)]
+    if missing:
+        sys.exit(f"cda: {', '.join(missing)} missing, run ~/dotfiles/install.sh --deps")
+    links = [VIDEO_URL.match(w) for w in opts.words]
+    if links and all(links):
+        return play([m[1] for m in links])
+
+    CACHE.mkdir(parents=True, exist_ok=True)
+    for f in CACHE.iterdir():
+        if time.time() - f.stat().st_mtime > KEEP_FILES:
+            f.unlink(missing_ok=True)
+    import readline
+    HISTORY.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        readline.read_history_file(HISTORY)
+    except OSError:
+        pass
+    readline.set_auto_history(False)
+    readline.set_history_length(500)
+    query = " ".join(opts.words).strip() or ask()
+    while query:
+        link = VIDEO_URL.match(query)
+        if link:
+            play([link[1]])
+            query = ask()
+            continue
+        n = readline.get_current_history_length()
+        if not n or readline.get_history_item(n) != query:
+            readline.add_history(query)
+            readline.write_history_file(HISTORY)
+        query = browse(query, opts) or ask()
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except KeyboardInterrupt:
+        sys.exit(130)
