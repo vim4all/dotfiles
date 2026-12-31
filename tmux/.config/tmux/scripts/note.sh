@@ -2,7 +2,9 @@
 # Where was I? One line per tmux session about what you were in the middle of,
 # so coming back after a break or an interruption starts from there, not from
 # zero. Shown pinned in the status bar (📌) and for a few seconds when you
-# attach or switch to the session. Kept in files, so it survives a reboot.
+# attach or switch to the session, or come back to its window after a while
+# (`flow watch`). Kept in files, so it survives a reboot.
+# Without a note it shows the last thing you asked Claude there.
 #
 #   note.sh ask [SESSION]          prompt for it (prefix W; i3 focus mode asks at the break)
 #   note.sh set SESSION [TEXT]     save it; no text clears it
@@ -42,10 +44,29 @@ set_note() { # session, text
 show() {
   local s=$1 f text when
   f=$(file "$s")
-  if [ ! -f "$f" ]; then tmux set-option -t "=$s:" -u @note 2>/dev/null; return 0; fi
+  if [ ! -f "$f" ]; then
+    tmux set-option -t "=$s:" -u @note 2>/dev/null
+    asked "$s"
+    return 0
+  fi
   when=$(sed -n 1p "$f"); text=$(sed -n 2p "$f")
   tmux set-option -t "=$s:" @note "$text" 2>/dev/null
-  tmux display-message -d 6000 "📌 where you were ($(age $(( $(date +%s) - ${when:-0} ))) ago): $text" 2>/dev/null
+  flash "$s" "📌 where you were ($(age $(( $(date +%s) - ${when:-0} ))) ago): $text"
+}
+
+# # doubled, so tmux doesn't run #(…). By session: tmux 3.2a's -c is broken
+flash() { # session, message
+  tmux display-message -t "=$1:" -d 8000 "${2//\#/##}" 2>/dev/null
+}
+
+# No note: the last thing you asked Claude here, when that is a while ago
+# (written by the Claude hook notify.py)
+asked() {
+  local f="$DIR/asked/${1//\//_}" when ago
+  [ -f "$f" ] || return 0
+  when=$(sed -n 1p "$f"); ago=$(( $(date +%s) - ${when:-0} ))
+  [ "$ago" -ge 1200 ] && flash "$1" "↩ $(age "$ago") ago you asked: $(sed -n 2p "$f")"
+  return 0
 }
 
 ask() { # in a terminal (the prefix W popup); Enter saves, Esc keeps the old note
@@ -67,6 +88,6 @@ case $cmd in
   set)  set_note "$s" "${3:-}" ;;
   show) show "$s" ;;
   get)  note "$s" ;;
-  *)    sed -n '2,14p' "$0"; exit 1 ;;
+  *)    sed -n '2,16p' "$0"; exit 1 ;;
 esac
 exit 0

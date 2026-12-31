@@ -491,6 +491,30 @@ lets you drop what doesn't stick, using the same key counts:
 `learn watch` (started by i3) gives the hints and refreshes the tip; the tmux bar refreshes
 it on its own elsewhere (macOS, WSL). State: `~/.local/state/keys/learn.json`.
 
+### Attention (`flow`)
+
+Helpers you have to remember don't get used, so these work by themselves:
+
+- **Coming back to a project** after 20 minutes or more: tmux shows your note (`Ctrl+a W`) or, without
+  one, the last thing you asked Claude there: `↩ 3 h ago you asked: …`.
+- **Claude is waiting and you drifted off:** after 10 minutes, one notification; click it to go there.
+- **Monday 11:00, one line about your week** and at most one thing to try. The next Monday says whether
+  its number changed (`it helped, keep it` / `drop it`). A quiet week suggests nothing.
+
+| Command | Does |
+|---|---|
+| `flow` | today: active time, longest stretch, where the time went |
+| `flow week` / `month` / `year` | the period against the one before (`-n 1`: one back) |
+| `flow set winddown 00:30` | reminds you to stop, every 30 min while you're active (off by default) |
+| `flow set pullback 10` / `comeback 20` | minutes, or `off` |
+| `flow try` / `flow try stop` | the running experiment / end it |
+| `flow forget` | delete everything recorded |
+
+It records when the focus moved, to which program or tmux session, and when you were away: never window
+titles or what you type. All of it stays in `~/.local/state/flow` (raw events 90 days, then daily totals).
+The last request per session is in `~/.local/state/where-was-i/asked`. `flow watch` is started by i3; the
+weekly check is `systemctl --user enable --now flow-report.timer`.
+
 ### Claude Code
 
 | What | How |
@@ -760,6 +784,7 @@ repo inside WSL, because of the symlinks). kitty reads `linux.conf` or `macos.co
 | `direnv` | `.config/direnv/lib/esp_idf.sh` | `use esp_idf` for `.envrc` files (cached ESP-IDF environment) |
 | `vnc` | `.vnc/xstartup`, `.config/systemd/user/vncserver@.service`, `.local/bin/hop` | TigerVNC session (i3) and a user unit to start it at boot: `systemctl --user enable --now vncserver@:1` + `loginctl enable-linger`; `hop` moves Telegram or Firefox between the desk and VNC |
 | `ssh` | `.ssh/config` | generic defaults (connection reuse, keepalive); includes `~/.ssh/config.local` |
+| `flow` | `.local/bin/flow`, `flow-report.timer` | [attention](#attention-flow): "where was I" on coming back, a reminder when Claude waits, weekly / monthly / yearly report with one thing to try |
 | `maint` | `.local/bin/pc-cleanup`, `pc-cleanup.timer` | monthly cleanup of unused Docker data, with a notification; `systemctl --user enable --now pc-cleanup.timer` |
 | `gdrive` | `rclone-gdrive.service`, `rclone-shared.service`, `.local/bin/gdrive` | Google Drive at `~/GoogleDrive` (full VFS cache, memory-capped), plus the shared drive when `~/.config/rclone/shared-drive.env` exists: `systemctl --user enable --now rclone-gdrive rclone-shared` |
 | `pdf` | `.local/bin/pdf` | open PDFs in zathura on the screen you're looking at (desk or VNC); without arguments a fuzzy picker (`Ctrl+a p`) |

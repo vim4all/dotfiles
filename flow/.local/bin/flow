@@ -1,0 +1,596 @@
+#!/usr/bin/env python3
+"""flow: where your attention goes, and one small thing to try each week.
+
+  flow                  today
+  flow week|month|year [-n N]   that period against the one before (N periods back)
+  flow report           the weekly check: writes a report, one notification (timer)
+  flow set              show the settings
+  flow set winddown 00:30|off   late reminder to stop, every 30 min while you're active
+  flow set pullback 10|off      minutes before "Claude is waiting" when you drifted off
+  flow set comeback 20|off      minutes away before a session shows where you were
+  flow try              the experiment that is running · flow try stop ends it
+  flow forget           delete everything it recorded
+  flow watch            the recorder (i3 exec_always, one per i3)
+
+Recorded, on this computer only (~/.local/state/flow, readable by you alone):
+when the focus moved, to which program or tmux session, and when you were away.
+Never window titles, addresses or what you type. Raw events are kept 90 days,
+then only totals per day, so months and years can still be compared.
+
+The weekly check first says whether last week's experiment changed its number,
+then suggests at most one new thing. A quiet week suggests nothing.
+"""
+import collections
+import contextlib
+import datetime as dt
+import fcntl
+import glob
+import json
+import os
+import re
+import shutil
+import socket
+import statistics
+import struct
+import subprocess
+import sys
+import threading
+import time
+
+HOME = os.path.expanduser("~")
+STATE = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.join(HOME, ".local/state"), "flow")
+LOG = os.path.join(STATE, "events.log")
+DAYS = os.path.join(STATE, "days.json")
+CONF = os.path.join(STATE, "settings.json")
+TRY = os.path.join(STATE, "experiment.json")
+REPORTS = os.path.join(STATE, "reports")
+KEYLOG = os.path.join(os.path.dirname(STATE), "keys/usage.log")
+CLAUDE_DIR = os.path.join(HOME, ".cache/claude-status")
+FOCUS_MODE = os.path.join(HOME, ".cache/focus-mode.json")
+NOTE = os.path.join(HOME, ".config/tmux/scripts/note.sh")
+SESSIONS = os.path.join(HOME, ".config/i3/scripts/sessions.py")
+
+DEFAULTS = {"winddown": None, "pullback": 10, "comeback": 20}
+DAY_STARTS = 4            # a day runs from 4:00, so a late night belongs to its evening
+KEEP_RAW = 90 * 86400
+AWAY = 180                # s without input: away
+TICK = 20
+GLANCE = 3                # s: shorter visits are windows passed on the way
+DETOUR = 60               # s: a shorter look elsewhere doesn't end a stretch
+CHAT = {"telegramdesktop", "telegram", "discord", "slack", "signal", "thunderbird"}
+TERMINALS = {"kitty", "gnome-terminal", "xterm", "alacritty"}
+TITLE = re.compile(r"^([A-Za-z0-9_.+-]+):")
+
+
+# ── Files ─────────────────────────────────────────────────────────────────────
+
+def read_json(path, default):
+    try:
+        with open(path) as f:
+            d = json.load(f)
+        return d if isinstance(d, type(default)) else default
+    except (OSError, ValueError):
+        return default
+
+
+def write_json(path, data):
+    os.makedirs(STATE, mode=0o700, exist_ok=True)
+    tmp = f"{path}.{os.getpid()}"
+    with open(tmp, "w") as f:
+        json.dump(data, f, indent=1, ensure_ascii=False)
+    os.replace(tmp, path)
+
+
+def settings():
+    return {**DEFAULTS, **read_json(CONF, {})}
+
+
+def notify(title, body, *extra):
+    with contextlib.suppress(OSError, subprocess.SubprocessError):
+        subprocess.run(["notify-send", "-a", "Flow", *extra, title, body], timeout=5)
+
+
+# ── Recorder ──────────────────────────────────────────────────────────────────
+
+def place_of(window):
+    """What a window is, without its title: tmux session, or the program."""
+    cls = ((window.get("window_properties") or {}).get("class") or "").lower()
+    if cls in TERMINALS:
+        m = TITLE.match(window.get("name") or "")
+        if m:
+            return "tmux:" + m.group(1)
+    return re.sub(r"[^a-z0-9_.+-]", "-", cls) or "other"
+
+
+class Watcher:
+    def __init__(self):
+        self.disp = os.environ.get("DISPLAY", ":0").split(".")[0]
+        self.place, self.away = None, False
+        self.left = {}                # session → when it lost the focus
+        self.reminded, self.wound, self.wrote = set(), 0, 0
+        self.guard = threading.RLock()
+
+    def write(self, when, what):
+        # never before the last line: already away when the recorder starts
+        when = self.wrote = max(when, self.wrote)
+        with open(LOG, "a") as f:
+            f.write(f"{int(when)} {self.disp} {what}\n")
+
+    def focus(self, window):
+        place = place_of(window)
+        with self.guard:
+            if place == self.place:
+                return
+            now = time.time()
+            if self.place:
+                self.left[self.place] = now
+            self.place = place
+            self.write(now, place)
+            self.came_back(now - self.left[place] if place in self.left else 0)
+
+    def came_back(self, gone):
+        """Back in a tmux session after a while: tmux shows where you were."""
+        limit = settings()["comeback"]
+        if limit and gone >= limit * 60 and (self.place or "").startswith("tmux:") and os.path.exists(NOTE):
+            with contextlib.suppress(OSError):
+                subprocess.Popen(["bash", NOTE, "show", self.place[5:]], start_new_session=True,
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    def tick(self, idle, slept):
+        now = time.time()
+        with self.guard:
+            if (idle >= AWAY or slept) and not self.away:
+                self.away = True
+                self.went = now - max(idle, slept)
+                self.write(self.went, "-")
+            elif idle < AWAY and self.away:
+                self.away = False
+                if self.place:
+                    self.write(now, self.place)
+                    self.came_back(now - self.went)
+            if not self.away and not os.path.exists(FOCUS_MODE):
+                conf = settings()
+                self.pull_back(now, conf["pullback"])
+                self.wind_down(now, conf["winddown"])
+
+    def pull_back(self, now, minutes):
+        if not minutes:
+            return
+        for path in glob.glob(os.path.join(CLAUDE_DIR, "*.json")):
+            st = read_json(path, {})
+            sess, since = st.get("session"), st.get("since", 0)
+            key = (sess, since)
+            if (not sess or st.get("state") not in ("done", "ask") or now - since < minutes * 60
+                    or now - since > 3 * 3600 or key in self.reminded or self.place == "tmux:" + sess):
+                continue
+            self.reminded.add(key)
+            what = "needs an answer" if st["state"] == "ask" else "has finished"
+            threading.Thread(target=self.offer, args=(sess, what, int((now - since) // 60)), daemon=True).start()
+            return                     # one at a time
+
+    @staticmethod
+    def offer(sess, what, mins):
+        """A notification that takes you there when clicked."""
+        with contextlib.suppress(OSError, subprocess.SubprocessError):
+            r = subprocess.run(["dunstify", "-a", "Flow", "-t", "20000", "-A", "default,Go there",
+                                f"Claude {what} · {sess}", f"{mins} min ago. Click to go there."],
+                               capture_output=True, text=True, timeout=120)
+            if r.stdout.strip() == "default":
+                subprocess.run([SESSIONS, "focus", sess], timeout=10)
+
+    def wind_down(self, now, start):
+        if not start:
+            return
+        t = dt.datetime.fromtimestamp(now)
+        h, m = map(int, start.split(":"))
+        mins, at = (t.hour * 60 + t.minute - DAY_STARTS * 60) % 1440, (h * 60 + m - DAY_STARTS * 60) % 1440
+        if mins >= at and now - self.wound >= 1800:
+            self.wound = now
+            notify(f"It's {t:%H:%M}", "Good moment to stop. Ctrl+a W parks where you are, tomorrow starts from there.")
+
+
+def ipc(path):
+    s = socket.socket(socket.AF_UNIX)
+    s.connect(path)
+    return s
+
+
+def send(s, typ, body=b""):
+    s.sendall(b"i3-ipc" + struct.pack("=II", len(body), typ) + body)
+
+
+def recv(f):
+    head = f.read(14)
+    if len(head) < 14:
+        raise EOFError
+    n, typ = struct.unpack("=II", head[6:])
+    return typ, json.loads(f.read(n) or b"{}")
+
+
+def focused(node):
+    if node.get("focused") and node.get("window"):
+        return node
+    for c in node.get("nodes", []) + node.get("floating_nodes", []):
+        w = focused(c)
+        if w:
+            return w
+    return None
+
+
+def watch():
+    os.makedirs(STATE, mode=0o700, exist_ok=True)
+    os.chmod(STATE, 0o700)
+    w = Watcher()
+    lock = open(os.path.join(STATE, f"watch{w.disp.replace(':', '-')}.lock"), "w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        return                                     # already running for this i3
+    path = os.environ.get("I3SOCK") or subprocess.run(
+        ["i3", "--get-socketpath"], capture_output=True, text=True).stdout.strip()
+
+    def ticker():
+        from Xlib import display
+        d, last = None, time.time()
+        while True:
+            time.sleep(TICK)
+            now = time.time()
+            slept, last = (now - last if now - last > TICK * 4 else 0), now
+            try:
+                d = d or display.Display()
+                w.tick(d.screen().root.screensaver_query_info().idle / 1000, slept)
+            except Exception as e:                 # X hiccup: try again, never die
+                d = None
+                print(f"flow: {e}", file=sys.stderr)
+    threading.Thread(target=ticker, daemon=True).start()
+
+    while True:
+        try:
+            s = ipc(path)
+            f = s.makefile("rb")
+            send(s, 4)                             # GET_TREE: what is focused now
+            win = focused(recv(f)[1])
+            if win:
+                w.focus(win)
+            send(s, 2, b'["window"]')
+            while True:
+                typ, ev = recv(f)
+                # "title" too: a terminal gets its session name after it opened
+                if typ == 0x80000003 and ev.get("change") in ("focus", "title"):
+                    c = ev.get("container") or {}
+                    if ev["change"] == "focus" or c.get("focused"):
+                        w.focus(c)
+        except (OSError, ValueError, EOFError):
+            pass
+        time.sleep(1)                              # i3 restarted in place, or is gone
+        if not os.path.exists(path):
+            with contextlib.suppress(OSError):
+                w.write(time.time(), "-")
+            return
+
+
+# ── Totals per day ────────────────────────────────────────────────────────────
+
+def day_of(t):
+    return dt.date.fromtimestamp(t - DAY_STARTS * 3600)
+
+
+def events():
+    """{display: [(time, place or "-")]}"""
+    out = collections.defaultdict(list)
+    with contextlib.suppress(OSError):
+        with open(LOG, errors="replace") as f:
+            for line in f:
+                p = line.split()
+                if len(p) == 3 and p[0].isdigit():
+                    out[p[1]].append((int(p[0]), p[2]))
+    return out
+
+
+def visits(evs, now):
+    """[[start, end, place]]: glances dropped, the same place joined again."""
+    evs = sorted(evs, key=lambda e: e[0]) + [(int(now), "-")]    # same second: as recorded
+    out = []
+    for (a, place), (b, _) in zip(evs, evs[1:]):
+        if place == "-" or b <= a:
+            continue
+        b = min(b, a + 12 * 3600)
+        if b - a < GLANCE:
+            if out and out[-1][1] == a:            # on the way: time goes to the place before
+                out[-1][1] = b
+            continue
+        if out and out[-1][2] == place and a - out[-1][1] <= GLANCE:
+            out[-1][1] = b
+        else:
+            out.append([a, b, place])
+    return out
+
+
+def longest(vs):
+    """Longest stretch in one place (minutes); looks elsewhere under DETOUR don't end it."""
+    best = 0
+    for i, (a, b, place) in enumerate(vs):
+        end = b
+        for c, d, p in vs[i + 1:]:
+            if p == place and c - end <= DETOUR:
+                end = d
+            elif c - end > DETOUR:
+                break
+        best = max(best, end - a)
+    return best / 60
+
+
+def split_days(vs):
+    for a, b, p in vs:
+        while day_of(a) != day_of(b - 1):
+            cut = dt.datetime.combine(day_of(a) + dt.timedelta(days=1), dt.time(DAY_STARTS)).timestamp()
+            yield int(a), int(cut), p
+            a = cut
+        yield int(a), int(b), p
+
+
+def totals(now=None):
+    """Totals per day: saved ones, with every day still in the raw log counted anew."""
+    now = now or time.time()
+    days = read_json(DAYS, {})
+    per = collections.defaultdict(list)
+    for evs in events().values():
+        for v in split_days(visits(evs, now)):
+            per[day_of(v[0])].append(v)
+    for day, vs in per.items():
+        vs.sort()
+        places = collections.Counter()
+        for a, b, p in vs:
+            places[p] += b - a
+        active = sum(places.values()) / 60
+        row = days.setdefault(day.isoformat(), {})
+        if active < row.get("active", 0) * .9 - 5:
+            continue                               # raw log already trimmed inside this day
+        row.update(active=round(active, 1), moves=max(len(vs) - 1, 0), longest=round(longest(vs), 1),
+                   chats=sum(p in CHAT for _, _, p in vs),
+                   places={p: round(s / 60, 1) for p, s in places.most_common(12)})
+    keys = collections.defaultdict(lambda: [0, 0])
+    with contextlib.suppress(OSError):             # key presses: known since before flow
+        with open(KEYLOG, errors="replace") as f:
+            for line in f:
+                p = line.split()
+                if len(p) == 3 and p[0].isdigit():
+                    t = int(p[0])
+                    k = keys[day_of(t)]
+                    k[0] += 1
+                    k[1] = max(k[1], t)
+    for day, (n, last) in keys.items():
+        row = days.setdefault(day.isoformat(), {})
+        row["keys"] = max(n, row.get("keys", 0))
+        ends = [b for _, b, _ in per.get(day, [])] + [last]
+        t = dt.datetime.fromtimestamp(max(ends))
+        row["end"] = max(round((t - dt.datetime.combine(day, dt.time())).total_seconds() / 3600, 2), row.get("end", 0))
+    return dict(sorted(days.items()))
+
+
+def trim():
+    """Drop raw events older than KEEP_RAW (their totals are saved first)."""
+    write_json(DAYS, totals())
+    cut = time.time() - KEEP_RAW
+    with contextlib.suppress(OSError):
+        with open(LOG) as f:
+            first = f.readline().split()
+        if not first or int(first[0]) >= cut:
+            return
+        with open(LOG, "r+") as f:                 # in place: the recorders append to this file
+            keep = [x for x in f if x.split()[0].isdigit() and int(x.split()[0]) >= cut]
+            f.seek(0)
+            f.writelines(keep)
+            f.truncate()
+
+
+# ── Periods ───────────────────────────────────────────────────────────────────
+
+def period(kind, back, today=None):
+    d = today or day_of(time.time())
+    if kind == "week":
+        a = d - dt.timedelta(days=d.weekday() + 7 * back)
+        return a, a + dt.timedelta(days=6), f"week {a.isocalendar()[1]}, from {a:%-d %b}"
+    if kind == "month":
+        m = d.year * 12 + d.month - 1 - back
+        a = dt.date(m // 12, m % 12 + 1, 1)
+        return a, (a + dt.timedelta(days=32)).replace(day=1) - dt.timedelta(days=1), f"{a:%B %Y}"
+    a = dt.date(d.year - back, 1, 1)
+    return a, dt.date(a.year, 12, 31), str(a.year)
+
+
+def summary(days, a, b):
+    rows = [v for k, v in days.items() if a.isoformat() <= k <= b.isoformat()]
+    seen = [r for r in rows if r.get("active", 0) >= 30]
+    ends = [r["end"] for r in rows if r.get("end")]
+    s = {"days": len(seen), "nights": len(ends), "late": sum(e >= 24 for e in ends)}
+    if ends:
+        s["end"] = statistics.median(ends)
+    if seen:
+        hours = sum(r["active"] for r in seen) / 60
+        s.update(hours=hours / len(seen), moves=sum(r["moves"] for r in seen) / hours,
+                 chats=sum(r["chats"] for r in seen) / hours,
+                 longest=statistics.median(r["longest"] for r in seen))
+        c = collections.Counter()
+        for r in seen:
+            c.update(r["places"])
+        s["places"] = c.most_common(6)
+    return s
+
+
+def hhmm(h):
+    m = round(h * 60) % 1440
+    return f"{m // 60:02}:{m % 60:02}"
+
+
+ROWS = [("hours", "active a day", lambda v: f"{v:.1f} h"),
+        ("longest", "longest stretch (typical day)", lambda v: f"{v:.0f} min"),
+        ("moves", "moves an hour", lambda v: f"{v:.0f}"),
+        ("chats", "looks at chat an hour", lambda v: f"{v:.1f}"),
+        ("end", "typical end of the day", hhmm),
+        ("late", "nights past midnight", lambda v: f"{v}")]
+
+
+def table(now, before):
+    out = []
+    for key, label, show in ROWS:
+        if key in now:
+            old = f"   (before: {show(before[key])})" if key in before else ""
+            out.append(f"  {label:<31}{show(now[key]):>8}{old}")
+    if now.get("places"):
+        total = sum(m for _, m in now["places"])
+        out += ["", "  where the time went"]
+        for p, m in now["places"]:
+            out.append(f"  {p.removeprefix('tmux:')[:30]:<31}{m / 60:>6.1f} h  {'█' * max(round(m / total * 20), 1)}")
+    if not now["days"]:
+        out += ["", "  Focus times appear once a day has 30 minutes recorded."]
+    return "\n".join(out)
+
+
+# ── One experiment at a time ──────────────────────────────────────────────────
+# id, metric, better direction, when to suggest it, what to try
+
+IDEAS = [
+    ("winddown", "late", -1, lambda s: s["nights"] >= 5 and s["late"] >= 4,
+     lambda s: f"{s['late']} of {s['nights']} nights went past midnight. Try a stop reminder: flow set winddown 00:30"),
+    ("chat", "chats", -1, lambda s: s["days"] >= 4 and s.get("chats", 0) >= 4,
+     lambda s: f"You looked at chat {s['chats']:.0f} times an hour. Try closing its window while you work, "
+               "and opening it in breaks."),
+    ("focus", "longest", 1, lambda s: s["days"] >= 4 and s.get("longest", 99) < 20,
+     lambda s: f"The longest stretch on a typical day was {s['longest']:.0f} min. "
+               "Try one Alt+Shift+F (focus mode) a day, on the first task."),
+    ("moves", "moves", -1, lambda s: s["days"] >= 4 and s.get("moves", 0) >= 60,
+     lambda s: f"You changed windows {s['moves']:.0f} times an hour. Try putting the two you use together "
+               "side by side on one workspace."),
+]
+REST = 6 * 7              # days before the same idea comes again
+
+
+def verdict(exp, s):
+    idea = next((i for i in IDEAS if i[0] == exp.get("id")), None)
+    if not idea or idea[1] not in s:
+        return None
+    label, show = next((lb, sh) for k, lb, sh in ROWS if k == idea[1])
+    old, new = exp["baseline"], s[idea[1]]
+    change = (new - old) * idea[2]
+    word = "it helped, keep it" if change > abs(old) * .15 else "it got worse, drop it" if change < -abs(old) * .15 \
+        else "no real change, drop it unless you like it"
+    return f"{label}: {show(old)} → {show(new)}, {word}."
+
+
+def report(today=None):
+    """Weekly: judge the running experiment, suggest at most one new thing."""
+    trim()
+    days = totals()
+    a, b, name = period("week", 1, today)
+    now, before = summary(days, a, b), summary(days, *period("week", 2, today)[:2])
+    exp = read_json(TRY, {})
+    past = exp.get("past", {})
+    lines, headline = [], None
+    this = (today or day_of(time.time())).isoformat()
+    if exp.get("id") and exp["started"] < this:    # run twice on one day: still the same experiment
+        v = verdict(exp, now)
+        if v:
+            lines.append(f"Last week's try ({exp['id']}): {v}")
+            headline = v
+            past[exp["id"]] = this
+            exp = {"past": past}
+    if not exp.get("id"):
+        for iid, metric, _, when, text in IDEAS:
+            rested = iid not in past or (dt.date.fromisoformat(this) - dt.date.fromisoformat(past[iid])).days >= REST
+            if rested and not (iid == "winddown" and settings()["winddown"]) and when(now):
+                exp = {"id": iid, "text": text(now), "baseline": now[metric], "started": this, "past": past}
+                lines.append("This week, try one thing: " + exp["text"])
+                break
+        else:
+            lines.append("Nothing to change this week.")
+    else:
+        lines.append("Still trying: " + exp["text"])
+    write_json(TRY, exp)
+    body = f"# {name}\n\n```\n{table(now, before)}\n```\n\n" + "\n\n".join(lines) + "\n"
+    os.makedirs(REPORTS, exist_ok=True)
+    iso = a.isocalendar()
+    path = os.path.join(REPORTS, f"{iso[0]}-W{iso[1]:02}.md")
+    with open(path, "w") as f:
+        f.write(body)
+    print(body)
+    msg = exp.get("text") or headline or lines[-1]
+    notify("Your week in one line", msg + "\nMore: flow week -n 1")
+
+
+# ── Commands ──────────────────────────────────────────────────────────────────
+
+def show(kind, back):
+    days = totals()
+    a, b, name = period(kind, back)
+    print(f"\n{name}\n\n{table(summary(days, a, b), summary(days, *period(kind, back + 1)[:2]))}\n")
+
+
+def today():
+    d = day_of(time.time())
+    row = totals().get(d.isoformat(), {})
+    if not row.get("active"):
+        return print("Nothing recorded yet today.")
+    print(f"\n  active {row['active'] / 60:.1f} h · longest stretch {row['longest']:.0f} min · "
+          f"{row['moves']} moves · chat {row['chats']}×\n")
+    for p, m in list(row["places"].items())[:8]:
+        print(f"  {p.removeprefix('tmux:')[:34]:<35}{m:>5.0f} min")
+    print()
+
+
+def configure(args):
+    conf = settings()
+    if len(args) == 2 and args[0] in DEFAULTS:
+        key, val = args
+        if val == "off":
+            conf[key] = None
+        elif key == "winddown" and re.fullmatch(r"([01]?\d|2[0-3]):[0-5]\d", val):
+            conf[key] = val
+        elif key != "winddown" and re.fullmatch(r"[1-9]\d{0,2}", val):
+            conf[key] = int(val)
+        else:
+            sys.exit(f"flow: {key} takes {'HH:MM' if key == 'winddown' else 'minutes'} or off")
+        write_json(CONF, conf)
+    elif args:
+        sys.exit("flow set winddown HH:MM|off · pullback MINUTES|off · comeback MINUTES|off")
+    for k in DEFAULTS:
+        print(f"  {k:<10}{conf[k] if conf[k] else 'off'}")
+
+
+def main():
+    a = sys.argv[1:]
+    cmd = a[0] if a else ""
+    if cmd == "":
+        today()
+    elif cmd in ("week", "month", "year"):
+        ok = len(a) == 1 or (len(a) == 3 and a[1] == "-n" and a[2].isdigit())
+        show(cmd, int(a[2]) if len(a) == 3 else 0) if ok else sys.exit(f"flow {cmd} [-n N]")
+    elif cmd == "watch":
+        watch()
+    elif cmd == "report":
+        report()
+    elif cmd == "set":
+        configure(a[1:])
+    elif cmd == "try":
+        exp = read_json(TRY, {})
+        if a[1:] == ["stop"] and exp.get("id"):
+            exp["past"] = {**exp.get("past", {}), exp["id"]: day_of(time.time()).isoformat()}
+            write_json(TRY, {"past": exp["past"]})
+            print("Stopped.")
+        else:
+            print(exp.get("text") or "No experiment running; the next check is on Monday.")
+    elif cmd == "forget":
+        if input(f"Delete everything in {STATE}? [y/N] ").strip().lower() == "y":
+            for p in (LOG, DAYS, TRY):
+                with contextlib.suppress(FileNotFoundError):
+                    os.remove(p)
+            shutil.rmtree(REPORTS, ignore_errors=True)
+            print("Deleted. Recording goes on; to stop it, remove `flow watch` from the i3 config.")
+    else:
+        print(__doc__.strip())
+        sys.exit(0 if cmd in ("-h", "--help", "help") else 1)
+
+
+if __name__ == "__main__":
+    os.umask(0o077)
+    main()

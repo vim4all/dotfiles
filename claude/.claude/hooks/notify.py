@@ -26,6 +26,8 @@ import tempfile
 import time
 
 STATUS_DIR = os.path.expanduser("~/.cache/claude-status")
+ASKED_DIR = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"),
+                         "where-was-i", "asked")
 
 
 def claude_tty() -> str:
@@ -122,6 +124,25 @@ def set_state(state: str, cwd: str) -> None:
             os.unlink(tmp)
 
 
+def remember(prompt) -> None:
+    """Keep the last real request per tmux session: tmux scripts/note.sh shows
+    it when you come back after a while. Local, readable by you alone."""
+    text = " ".join("".join(c if c.isprintable() else " " for c in str(prompt or "")).split())
+    text = text.replace("#", "")            # tmux would run #(…) in a message
+    if len(text) < 15 or text[0] in "/<!":  # "yes", commands, pasted blocks say nothing
+        return
+    session = tmux_session()
+    if not session:
+        return
+    with contextlib.suppress(OSError):
+        os.makedirs(ASKED_DIR, mode=0o700, exist_ok=True)
+        path = os.path.join(ASKED_DIR, session.replace("/", "_"))
+        fd, tmp = tempfile.mkstemp(dir=ASKED_DIR)       # mkstemp: mode 600
+        with os.fdopen(fd, "w") as f:
+            f.write(f"{int(time.time())}\n{text[:200]}\n")
+        os.replace(tmp, path)
+
+
 def main() -> None:
     event = sys.argv[1] if len(sys.argv) > 1 else "notification"
     try:
@@ -131,6 +152,7 @@ def main() -> None:
     cwd = data.get("cwd") or os.getcwd()
 
     if event == "prompt":
+        remember(data.get("prompt"))
         set_state("busy", cwd)
         return
     if event == "tool":

@@ -383,3 +383,6 @@ exec_always --no-startup-id ~/.local/bin/keys i3-log
 # A tool to try each day (bar: 💡), hints when doing something the long way,
 # and a keep/drop review after two weeks (`learn`; one watcher per i3)
 exec_always --no-startup-id ~/.local/bin/learn watch
+# Where attention goes (local, no titles): weekly report with one thing to try,
+# "where was I" on coming back, a reminder when Claude waits (`flow --help`)
+exec_always --no-startup-id ~/.local/bin/flow watch

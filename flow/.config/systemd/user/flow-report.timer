@@ -1,0 +1,10 @@
+[Unit]
+Description=Run flow report on Monday
+
+[Timer]
+OnCalendar=Mon 11:00
+# catch up when the PC was off
+Persistent=true
+
+[Install]
+WantedBy=timers.target

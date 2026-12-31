@@ -1,0 +1,6 @@
+[Unit]
+Description=Weekly attention report, one thing to try (flow)
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/flow report
