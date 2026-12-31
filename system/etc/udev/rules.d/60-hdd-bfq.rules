@@ -1,0 +1,3 @@
+# Spinning disks: the bfq I/O scheduler shares the disk between programs, so one
+# big search or copy doesn't freeze the desktop. SSDs keep the default.
+ACTION=="add|change", KERNEL=="sd[a-z]", ATTR{queue/rotational}=="1", ATTR{queue/scheduler}="bfq"

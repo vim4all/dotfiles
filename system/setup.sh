@@ -12,6 +12,7 @@ apt-get install -y -qq zram-tools ncdu >/dev/null
 
 step "Config files → /etc"
 for f in default/zramswap docker/daemon.json udev/rules.d/90-battery-charge-limit.rules \
+         udev/rules.d/60-hdd-bfq.rules \
          systemd/journald.conf.d/size.conf systemd/system/user@1000.service.d/no-oomd.conf; do
     install -Dm644 "$HERE/etc/$f" "/etc/$f" && echo "  /etc/$f"
 done
@@ -29,6 +30,16 @@ if [ -w "$B/charge_control_end_threshold" ]; then
     echo "  now: $(cat $B/charge_control_start_threshold)-$(cat $B/charge_control_end_threshold) %"
 fi
 
+step "Hard disks (not SSDs): bfq scheduler, so a big search doesn't freeze the desktop"
+modprobe bfq || echo "  no bfq in this kernel, the default stays"
+udevadm trigger --action=change --subsystem-match=block --sysname-match='sd[a-z]'
+udevadm settle --timeout=10 || true
+for q in /sys/block/sd[a-z]/queue; do
+    [ -r "$q/scheduler" ] || continue
+    d="${q%/queue}"
+    echo "  ${d##*/} (rotational $(cat "$q/rotational")): $(cat "$q/scheduler")"
+done
+
 step "oomd: don't kill whole user units (VNC session) on memory pressure"
 systemctl daemon-reload
 echo "  user@1000: $(systemctl show user@1000.service -p ManagedOOMMemoryPressure --value)"
@@ -39,6 +50,17 @@ systemctl restart systemd-journald
 step "Keyboard: us,ua + Super+Space also for keyboards plugged in later (Bluetooth)"
 # Super+Space (as on Windows), not Alt+Shift: Alt is the window manager's key
 sed -i 's/^XKBLAYOUT=.*/XKBLAYOUT="us,ua"/; s/^XKBOPTIONS=.*/XKBOPTIONS="grp:win_space_toggle"/' /etc/default/keyboard
+
+step "AppArmor: skip Discord's profile when it needs a newer AppArmor"
+# Discord's .deb ships a profile for abi 4.0 (Ubuntu 24.04). On 22.04 it can't be
+# parsed, and apparmor.service shows as failed after every boot. The profile only
+# lifts a restriction 22.04 doesn't have, so nothing is lost.
+if grep -qs 'abi/4.0' /etc/apparmor.d/discord && [ ! -e /etc/apparmor.d/abi/4.0 ]; then
+    mkdir -p /etc/apparmor.d/disable
+    ln -sfn /etc/apparmor.d/discord /etc/apparmor.d/disable/discord
+    systemctl restart apparmor && echo "  apparmor: $(systemctl is-active apparmor)" \
+        || echo "  apparmor still fails: journalctl -u apparmor"
+fi
 
 step "Snap: keep 2 revisions"
 snap set system refresh.retain=2

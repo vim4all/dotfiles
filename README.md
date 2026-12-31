@@ -39,7 +39,7 @@ Then open tmux and press `Ctrl+a I` to install the tmux plugins, and log into i3
 | `./install.sh` | (re)link every package into `$HOME` |
 | `./install.sh i3 kitty` | link only these packages |
 | `./install.sh --deps` | install dependencies first |
-| `sudo system/setup.sh` | the `/etc` settings stow can't link: zram swap, battery limit, Docker and journal log caps, keyboard, unused services off |
+| `sudo system/setup.sh` | the `/etc` settings stow can't link: zram swap, battery limit, Docker and journal log caps, disk scheduler, keyboard, unused services off |
 | `./sync.sh` | pull this repo and the Windows / macOS ones next to it, check their keys still match ([three platforms](#three-platforms)) |
 | `tools/check.sh` | static checks (shell syntax, Python, JSON, shellcheck, gitleaks); CI runs the same on every push |
 
@@ -754,7 +754,7 @@ repo inside WSL, because of the symlinks). kitty reads `linux.conf` or `macos.co
 | `vifm` | `.config/vifm/vifmrc`, `colors/catppuccin-mocha.vifm` | file manager (`Ctrl+a e`); `ZZ` closes it, as in nvim |
 | `tmux_workspaces` | `.config/tmux_workspaces/`, `.local/bin/pom` | dev workspace launchers, project picker (`dev-picker.sh`: rofi under i3, fzf with `--tty` / `dev`), Pomodoro (`pom`) |
 | `music` | `.local/bin/music`, `cava-follow`, `ytm`, `play-pause`, `.config/cmus/`, `.config/cava/`, `.config/pine/config.example.toml` | [music and audiobooks](#music-and-audiobooks): cmus settings and Catppuccin theme, cava (30 fps; gradient in kitty, `tmux.conf` inside tmux), `cava-follow` (keeps cava on the speakers in use when headphones connect), pine settings as `config.example.toml`, `ytm` (YouTube → library); `install.sh` makes `config.toml` from it (pine adds its device id there) |
-| `claude` | `.claude/settings.json`, `statusline.py`, `hooks/notify.py`, `hooks/limit_guard.py` | Claude Code settings; stops Claude at 99% of the 5h/weekly limit (`CLAUDE_LIMIT_GUARD=0` to override) |
+| `claude` | `.claude/CLAUDE.md` (search in narrow folders), `settings.json`, `statusline.py`, `hooks/notify.py`, `hooks/limit_guard.py` | Claude Code settings; stops Claude at 99% of the 5h/weekly limit (`CLAUDE_LIMIT_GUARD=0` to override) |
 | `opencode` | `.config/opencode/cli.json` | OpenCode CLI settings — Catppuccin Mocha theme, matching tmux and nvim |
 | `vimcommander` | `.config/VimCommander/`, `.local/bin/vimcommander`, `.desktop` | VimCommander settings as `config.example.json`; `install.sh` makes `config.json` from it (app: [VimCommander](https://github.com/vim4all/VimCommander) in `~/wrk_dir/tools/VimCommander`) |
 | `direnv` | `.config/direnv/lib/esp_idf.sh` | `use esp_idf` for `.envrc` files (cached ESP-IDF environment) |
@@ -785,12 +785,15 @@ Files under `/etc` belong to root, so `system/setup.sh` copies them in (with `su
 |---|---|
 | `etc/default/zramswap` | ~8 GB compressed swap in RAM (zstd), so big builds slow down instead of being killed |
 | `etc/udev/rules.d/90-battery-charge-limit.rules` | ThinkPad battery charges to 80 %, resumes below 75 % |
+| `etc/udev/rules.d/60-hdd-bfq.rules` | `bfq` I/O scheduler on spinning disks, so one big search or copy doesn't freeze the desktop |
+| `etc/systemd/system/user@1000.service.d/no-oomd.conf` | systemd-oomd doesn't kill the whole VNC session on memory pressure |
 | `etc/docker/daemon.json` | container logs max 3 × 10 MB |
 | `etc/systemd/journald.conf.d/size.conf` | system journal max 500 MB |
 
 It also installs `ncdu` (delta comes from `install.sh --deps`, as a pinned user binary),
 sets the keyboard default to `us,ua` + `Super+Space` (a Bluetooth keyboard that reconnects would otherwise
-come back as plain `us`) and keeps 2 snap revisions instead of 3.
+come back as plain `us`), keeps 2 snap revisions instead of 3, and disables Discord's AppArmor
+profile where AppArmor is too old for it (it made `apparmor.service` fail at boot on 22.04).
 
 It turns off what this laptop doesn't use (`systemctl unmask` / `enable` brings any of it back):
 ModemManager (no modem; it also probes new serial ports, so freshly plugged STM32 / ESP32 boards

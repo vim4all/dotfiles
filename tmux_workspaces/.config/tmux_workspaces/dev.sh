@@ -87,7 +87,7 @@ if [ "$ACCOUNT" != 1 ]; then
   TMUX_ENV=(-e "CLAUDE_CONFIG_DIR=$CLAUDE_DIR")
   if [ ! -d "$CLAUDE_DIR" ]; then
     mkdir -p "$CLAUDE_DIR"
-    for f in settings.json settings.local.json statusline.py hooks projects; do
+    for f in CLAUDE.md settings.json settings.local.json statusline.py hooks projects; do
       [ -e "$HOME/.claude/$f" ] && ln -s "$HOME/.claude/$f" "$CLAUDE_DIR/$f"
     done
     echo "created $CLAUDE_DIR — run /login in the claude pane once for account $ACCOUNT"
