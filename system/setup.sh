@@ -2,10 +2,29 @@
 # System-level settings that stow can't link (they live in /etc, owned by root).
 # Safe to run again: every step checks or overwrites with the same result.
 #   sudo ~/dotfiles/system/setup.sh
+#   sudo ~/dotfiles/system/setup.sh vnc    only the VNC step
 set -euo pipefail
 [ "$(id -u)" = 0 ] || { echo "run it with sudo"; exit 1; }
 HERE="$(cd "$(dirname "$0")" && pwd)"
 step() { printf '\n\033[1;34m==\033[0m %s\n' "$*"; }
+
+# A firewall rule, not VNC's own settings: those need a restart, which ends the whole
+# VNC session
+vnc_guard() {
+    step "VNC: only from Tailscale and from this computer"
+    command -v tailscale >/dev/null || { echo "  no Tailscale here, left as it is"; return; }
+    install -Dm644 "$HERE/etc/vnc-guard.nft" /etc/vnc-guard.nft
+    install -Dm644 "$HERE/etc/systemd/system/vnc-guard.service" /etc/systemd/system/vnc-guard.service
+    systemctl daemon-reload
+    systemctl enable -q vnc-guard.service
+    systemctl reload-or-restart vnc-guard.service
+    echo "  on, also after a reboot. Off: sudo systemctl disable --now vnc-guard"
+}
+case "${1:-}" in
+    "") ;;
+    vnc) vnc_guard; exit ;;
+    *) echo "unknown step: $1 (there is: vnc)"; exit 1 ;;
+esac
 
 step "Packages: zram-tools (compressed swap), ncdu (disk usage)"
 apt-get install -y -qq zram-tools ncdu >/dev/null
@@ -73,6 +92,8 @@ systemctl restart docker
 # that were running (e.g. an emulator started with plain `docker run`)
 [ -n "$running" ] && docker start $running >/dev/null
 echo "  applies to containers created from now on; recreate running ones to pick it up"
+
+vnc_guard
 
 step "Services this laptop doesn't need"
 # ModemManager: there is no modem, and it sends AT commands to every new serial

@@ -1,0 +1,16 @@
+[Unit]
+Description=VNC only from Tailscale and from this computer
+# Loaded before any network is up
+DefaultDependencies=no
+Wants=network-pre.target
+Before=network-pre.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /etc/vnc-guard.nft
+ExecReload=/usr/sbin/nft -f /etc/vnc-guard.nft
+ExecStop=/usr/sbin/nft delete table inet vnc_guard
+
+[Install]
+WantedBy=sysinit.target

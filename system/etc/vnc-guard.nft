@@ -1,0 +1,11 @@
+# VNC (ports 5900-5910) only from Tailscale and from this computer itself; any other
+# network gets "connection refused". A table of its own: Docker's and Tailscale's rules
+# stay as they are. Loading it again replaces it (the first two lines).
+table inet vnc_guard
+delete table inet vnc_guard
+table inet vnc_guard {
+    chain input {
+        type filter hook input priority filter - 5; policy accept;
+        iifname != { "lo", "tailscale0" } tcp dport 5900-5910 counter reject with tcp reset
+    }
+}

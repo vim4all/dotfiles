@@ -39,7 +39,7 @@ Then open tmux and press `Ctrl+a I` to install the tmux plugins, and log into i3
 | `./install.sh` | (re)link every package into `$HOME` |
 | `./install.sh i3 kitty` | link only these packages |
 | `./install.sh --deps` | install dependencies first |
-| `sudo system/setup.sh` | the `/etc` settings stow can't link: zram swap, battery limit, Docker and journal log caps, disk scheduler, keyboard, unused services off |
+| `sudo system/setup.sh` | the `/etc` settings stow can't link: zram swap, battery limit, Docker and journal log caps, disk scheduler, keyboard, VNC closed to other networks, unused services off |
 | `./sync.sh` | pull this repo and the Windows / macOS ones next to it, check their keys still match ([three platforms](#three-platforms)) |
 | `tools/check.sh` | static checks (shell syntax, Python, JSON, shellcheck, gitleaks); CI runs the same on every push |
 | `tools/test-i3.py` | press every i3 key in a headless X server, in both layouts, and test the jump keys; `check.sh` runs it where i3 and TigerVNC are installed |
@@ -207,7 +207,7 @@ Put the project's commands into scripts at its root — `run_build.sh`, `run_fla
 
 | From | How | What's different |
 |---|---|---|
-| another computer | VNC to `:1` (port 5901), TigerVNC fullscreen `Ctrl+Alt+Enter` | own i3 + gnome-terminal (no GPU there); same tmux sessions; tmux / nvim copies land on both screens |
+| another computer | VNC over Tailscale to `:1` (port 5901), TigerVNC fullscreen `Ctrl+Alt+Enter` | own i3 + gnome-terminal (no GPU there); same tmux sessions; tmux / nvim copies land on both screens |
 | the phone (iSH) | `ssh` over Tailscale → the picker opens by itself | `Ctrl+a m` = menu with every tool; the Claude pane zooms itself to fit the small screen |
 
 Over VNC the clipboard history (`Alt+Shift+V`) shows what was copied at the desk and in tmux/nvim,
@@ -242,6 +242,7 @@ tomorrow's picker and screen stay short; commit or stash work in lazygit (`Ctrl+
 | paste gives old text | copy again — tmux/nvim copies reach both screens; `clip -o` shows what the clipboard holds |
 | a notification is in the way | `Alt+Backspace` (`+Shift` brings it back) |
 | the card is in the way | a number; if it is stuck `Alt+Shift+R` (restarts i3, windows stay); for good `flow set card off` |
+| VNC: "connection refused" | connect to the Tailscale address, with Tailscale on at both ends; other networks are closed (`sudo systemctl stop vnc-guard` opens them until the next start) |
 | forgot a key | `Alt+/` or `Ctrl+a /` |
 | `Ctrl+a Ctrl+o` / `Ctrl+s` do nothing on a new machine | `Ctrl+a I` installs the tmux plugins |
 | Google Drive folder empty | `Alt+F10` remounts it (`gdrive status` shows why it stopped) |
@@ -841,6 +842,7 @@ Files under `/etc` belong to root, so `system/setup.sh` copies them in (with `su
 | `etc/udev/rules.d/90-battery-charge-limit.rules` | ThinkPad battery charges to 80 %, resumes below 75 % |
 | `etc/udev/rules.d/60-hdd-bfq.rules` | `bfq` I/O scheduler on spinning disks, so one big search or copy doesn't freeze the desktop |
 | `etc/systemd/system/user@1000.service.d/no-oomd.conf` | systemd-oomd doesn't kill the whole VNC session on memory pressure |
+| `etc/vnc-guard.nft`, `etc/systemd/system/vnc-guard.service` | firewall rule: VNC only from Tailscale and from this computer. Just this step, without a VNC restart: `sudo system/setup.sh vnc` |
 | `etc/docker/daemon.json` | container logs max 3 × 10 MB |
 | `etc/systemd/journald.conf.d/size.conf` | system journal max 500 MB |
 
