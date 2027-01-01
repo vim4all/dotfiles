@@ -5,7 +5,8 @@
 # - every Python script compiles
 # - every tracked JSON file parses
 # - shellcheck at severity "error", if installed (apt install shellcheck)
-# - the i3 keys, pressed for real (tools/test-i3.py), if i3 and Xtigervnc are installed
+# - the i3 keys, pressed for real (tools/test-i3.py), and flow's card (tools/test-flow.py),
+#   if i3 and Xtigervnc are installed
 # - gitleaks over the whole history, if installed (install.sh --deps)
 set -uo pipefail
 cd "$(dirname "$(realpath "$0")")/.."
@@ -44,9 +45,12 @@ else
 fi
 
 if command -v i3 >/dev/null && command -v Xtigervnc >/dev/null; then
-  tools/test-i3.py || bad "i3 keys"
+  tools/test-i3.py & keys=$!                       # side by side: about 15 s in all
+  tools/test-flow.py & card=$!
+  wait "$keys" || bad "i3 keys"
+  wait "$card" || bad "flow's card"
 else
-  echo "i3 keys: i3 or Xtigervnc not installed, skipped"
+  echo "i3 keys, flow's card: i3 or Xtigervnc not installed, skipped"
 fi
 
 if command -v gitleaks >/dev/null; then

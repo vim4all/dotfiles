@@ -26,9 +26,10 @@ if [ "$DEPS" = 1 ]; then
     tmux fzf fd-find bat ripgrep vifm xclip x11-utils python3 \
     cmus cava playerctl libmpv1 mpv zathura poppler-utils ffmpeg python3-mutagen \
     bear \
-    python3-xlib python3-dbus libnotify-bin btop ipython3 picocom psmisc \
+    python3-xlib python3-dbus python3-gi gir1.2-gtk-3.0 libnotify-bin btop ipython3 picocom psmisc \
     gnome-terminal tigervnc-standalone-server solaar
   # bear: compile_commands.json for Makefile projects (clangd)
+  # python3-gi, gir1.2-gtk-3.0: flow's card
   # python3-xlib/-dbus: i3status-bt.py, toggle-kbd.py · libnotify-bin: notify-send
   # ipython3, btop: resurrect + stowed config · picocom/psmisc (fuser): serial.sh
   # gnome-terminal + tigervnc: VNC display :1 (term.sh falls back to gnome-terminal)
@@ -93,6 +94,15 @@ if [ "$DEPS" = 1 ]; then
       2d93385b99f3e82cf2701609a1bffcad863fbeb75aa3fe7eb6be4d29be68b1ae "$d" &&
       tar xzf "$d"/*.tar.gz -C "$d" && install -m755 "$d/zoxide" ~/.local/bin/zoxide &&
       install -Dm644 "$d/completions/zoxide.bash" ~/.local/share/bash-completion/completions/zoxide
+    rm -rf "$d"
+  fi
+  # python-xlib 0.33: 22.04's 0.29 can't tell how long you have been idle (flow, the bar's
+  # break reminder). A wheel is a zip: unpacked where pip install --user would put it
+  if ! python3 -c 'import Xlib.ext.screensaver' 2>/dev/null; then
+    d=$(mktemp -d)
+    fetch "https://files.pythonhosted.org/packages/fc/b8/ff33610932e0ee81ae7f1269c890f697d56ff74b9f5b2ee5d9b7fa2c5355/python_xlib-0.33-py2.py3-none-any.whl" \
+      c3534038d42e0df2f1392a1b30a15a4ff5fdc2b86cfa94f072bf11b10a164398 "$d" &&
+      python3 -m zipfile -e "$d"/*.whl "$(python3 -m site --user-site)"
     rm -rf "$d"
   fi
   # greenclip v4.2: clipboard history (Alt+Shift+V)

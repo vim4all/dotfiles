@@ -18,7 +18,7 @@ See [Three platforms](#three-platforms).
 - [Screenshots](#screenshots)
 - [How it fits together](#how-it-fits-together)
 - [Workflows](#workflows): [start the day](#start-the-day) · [programming session](#a-programming-session) · [firmware](#firmware-build-flash-watch) · [several projects](#several-projects-at-once) · [reading code](#reading-code-without-claude) · [notes](#notes-and-ideas) · [away from the desk](#away-from-the-desk) · [end of day](#end-of-the-day) · [changing these dotfiles](#changing-these-dotfiles) · [when something is off](#when-something-is-off)
-- [Cheat sheet](#cheat-sheet): [key rules](#key-rules) · [i3](#i3--alt) · [project picker](#project-picker) · [tmux](#tmux--ctrl-and-prefix-ctrla) · [dev workspaces](#dev-workspaces) · [key cheat sheet](#key-cheat-sheet) · [Claude](#claude-code) · [kitty](#kitty) · [VimCommander](#vimcommander) · [Obsidian](#obsidian) · [bash](#bash) · [git](#git) · [ssh](#ssh) · [nvim](#nvim--leader-space)
+- [Cheat sheet](#cheat-sheet): [key rules](#key-rules) · [i3](#i3--alt) · [project picker](#project-picker) · [tmux](#tmux--ctrl-and-prefix-ctrla) · [dev workspaces](#dev-workspaces) · [key cheat sheet](#key-cheat-sheet) · [attention](#attention-flow) · [Claude](#claude-code) · [kitty](#kitty) · [VimCommander](#vimcommander) · [Obsidian](#obsidian) · [bash](#bash) · [git](#git) · [ssh](#ssh) · [nvim](#nvim--leader-space)
 - [Managing the dotfiles](#managing-the-dotfiles): [nvim submodule](#nvim-submodule) · [three platforms](#three-platforms)
 - [Packages](#packages)
 
@@ -43,6 +43,7 @@ Then open tmux and press `Ctrl+a I` to install the tmux plugins, and log into i3
 | `./sync.sh` | pull this repo and the Windows / macOS ones next to it, check their keys still match ([three platforms](#three-platforms)) |
 | `tools/check.sh` | static checks (shell syntax, Python, JSON, shellcheck, gitleaks); CI runs the same on every push |
 | `tools/test-i3.py` | press every i3 key in a headless X server, in both layouts, and test the jump keys; `check.sh` runs it where i3 and TigerVNC are installed |
+| `tools/test-flow.py` | the same for [flow's card](#attention-flow), with pretend Claude sessions |
 
 It also creates the [local files](#local-never-committed) that are not in this public repo.
 
@@ -122,10 +123,12 @@ has every key; this section is about *when* to use which.
 1. **Log in.** Nothing else to start: i3 reopens a terminal for every tmux session that was on
    screen, on the same workspace, and tmux has restored the sessions (Claude panes come back with
    `claude --continue`). Telegram and Discord open on `5: chat`.
-2. **Glance at the i3 bar** (top left): `⚠ name` = a Claude session waits for an answer,
+2. **Answer the card.** It says where you were and what comes next in the last three things: `1`-`3` opens
+   one, `4` is a free half hour ([attention](#attention-flow)).
+3. **Glance at the i3 bar** (top left): `⚠ name` = a Claude session waits for an answer,
    `✓ name` = one finished. `Alt+U` (or a click) jumps there. `󰚇 3` = three captured thoughts wait in the
    Obsidian inbox (right click opens it).
-3. **Pull other machines' changes** to these dotfiles when you worked elsewhere: `cd ~/dotfiles && ./sync.sh`.
+4. **Pull other machines' changes** to these dotfiles when you worked elsewhere: `cd ~/dotfiles && ./sync.sh`.
 
 ### A programming session
 
@@ -144,7 +147,8 @@ The default is **dev-claude**: Claude on top (~75 %), a shell below. Use the ful
 | 8 | Need a throwaway shell (no clutter in the session)? | `Ctrl+a t` (scratch popup; `Ctrl+a t` again hides it, it keeps running) |
 | 9 | Long focus block | `Alt+Shift+F` **focus mode**: fullscreen, notifications held back, a Pomodoro starts; it ends by itself at the break (or `Alt+Shift+F` again). Just the timer: `Ctrl+a w` (or `pom start`, or click it in the i3 bar). The i3 bar shows the time left with a bar that fills up and turns green → yellow → red |
 | 10 | Pulled away (a message, a question)? | Back to where you were: `Alt+Esc` (again: return) |
-| 11 | Stepping away from a project | `Ctrl+a W`: one line on what you were in the middle of. It stays pinned in the tmux bar (`📌 …`) and pops up when you come back to the session, even after a reboot. Focus mode asks for it at the break |
+| 11 | Away for 20 minutes or more | nothing to do: the [card](#attention-flow) waits with where you were and what comes next |
+| 12 | A note to yourself about this project | `Ctrl+a W`: one line, pinned in the tmux bar (`📌 …`), even after a reboot. Focus mode asks for it at the break |
 
 Moving around inside the session: `Ctrl+H J K L` between panes, `Ctrl+a z` zooms one pane
 (again to unzoom), `Ctrl+a Enter` scrolls back (`q` leaves).
@@ -216,7 +220,8 @@ the app to the other screen: it quits it on one and starts it on the other, in a
 
 ### End of the day
 
-Nothing is required: sessions are saved every 5 minutes and come back after a reboot.
+Nothing is required: sessions are saved every 5 minutes and come back after a reboot, and the
+[card](#attention-flow) starts tomorrow from where you stopped. `flow` shows what the day was.
 Optional: `Ctrl+a Ctrl+s` saves right now; `Ctrl+a Ctrl+q` closes sessions you won't need again so
 tomorrow's picker and screen stay short; commit or stash work in lazygit (`Ctrl+a g`).
 
@@ -236,6 +241,7 @@ tomorrow's picker and screen stay short; commit or stash work in lazygit (`Ctrl+
 | keyboard back to plain `us` (Bluetooth reconnect) | `Super+Space` / ``Alt+` ``; for good: `sudo system/setup.sh` |
 | paste gives old text | copy again — tmux/nvim copies reach both screens; `clip -o` shows what the clipboard holds |
 | a notification is in the way | `Alt+Backspace` (`+Shift` brings it back) |
+| the card is in the way | a number; if it is stuck `Alt+Shift+R` (restarts i3, windows stay); for good `flow set card off` |
 | forgot a key | `Alt+/` or `Ctrl+a /` |
 | `Ctrl+a Ctrl+o` / `Ctrl+s` do nothing on a new machine | `Ctrl+a I` installs the tmux plugins |
 | Google Drive folder empty | `Alt+F10` remounts it (`gdrive status` shows why it stopped) |
@@ -497,25 +503,44 @@ it on its own elsewhere (macOS, WSL). State: `~/.local/state/keys/learn.json`.
 
 ### Attention (`flow`)
 
-Helpers you have to remember don't get used, so these work by themselves:
+Helpers you have to remember don't get used, so these work by themselves.
 
-- **Coming back to a project** after 20 minutes or more: tmux shows your note (`Ctrl+a W`) or, without
-  one, the last thing you asked Claude there: `↩ 3 h ago you asked: …`.
-- **Claude is waiting and you drifted off:** after 10 minutes, one notification; click it to go there.
-- **Monday 11:00, one line about your week** and at most one thing to try. The next Monday says whether
-  its number changed (`it helped, keep it` / `drop it`). A quiet week suggests nothing.
+**The card.** The thread gets lost when you come back, so after 20 minutes away (and after a reboot) a
+card fills the screen: what you were on and until when, the last three things you had in hand, what comes
+next in each, and your day so far. `1`-`3`, or a click, takes you straight there and reopens a closed
+session; `4` is a free half hour. No other key works until you choose, except `Alt+Shift+X` (lock) and
+`Alt+Shift+R` (emergency exit: restarts i3, windows stay).
+
+- It also comes when what you chose has waited for you for 20 minutes while you were elsewhere, and after
+  12 focus moves in a row.
+- Never twice in 30 minutes, nor while you type, during a call on this computer or over a full-screen video.
+- **Once you chose, it's quiet:** the other Claudes send no popups, the i3 bar only counts them (`󰚩 +3`).
+
+**The day writes itself.** `flow` prints today's page: what you did and when, and what comes next in each
+session. That comes from the recap Claude Code writes while you look away, else from the question it
+closed with, else from your last question. Each day stays as `~/.local/state/flow/pages/DATE.md`.
+
+And less loud:
+
+- **Claude is waiting and nothing is chosen:** after 10 minutes, one notification; click it to go there.
+- **Monday 11:00, one line about your week** and at most one thing to try. A week later (two for the card:
+  its number swings by itself) it says what changed: `it helped, keep it` / `drop it`. A quiet week suggests nothing.
 
 | Command | Does |
 |---|---|
-| `flow` | today: active time, longest stretch, where the time went |
+| `flow` | today: what you did, what comes next, active time, longest stretch, where the time went |
+| `flow day -n 1` | yesterday |
+| `flow card` | the card, now |
 | `flow week` / `month` / `year` | the period against the one before (`-n 1`: one back) |
+| `flow set card 20` | minutes away before the card waits; `off`: no card, and tmux shows your note or last question when you come back to a session |
 | `flow set winddown 00:30` | reminds you to stop, every 30 min while you're active (off by default) |
 | `flow set pullback 10` / `comeback 20` | minutes, or `off` |
 | `flow try` / `flow try stop` | the running experiment / end it |
 | `flow forget` | delete everything recorded |
 
 It records when the focus moved, to which program or tmux session, and when you were away: never window
-titles or what you type. All of it stays in `~/.local/state/flow` (raw events 90 days, then daily totals).
+titles or what you type. The pages also hold the titles, next steps and questions that Claude Code keeps
+on this computer anyway. All of it stays in `~/.local/state/flow` (events and pages 90 days, then daily totals).
 The last request per session is in `~/.local/state/where-was-i/asked`. `flow watch` is started by i3; the
 weekly check is `systemctl --user enable --now flow-report.timer`.
 
@@ -524,7 +549,7 @@ weekly check is `systemctl --user enable --now flow-report.timer`.
 | What | How |
 |---|---|
 | Claude with the Obsidian vault | `claude-notes` (vault rules in its `CLAUDE.md`) |
-| Needs you / finished | desktop notification + bell → tmux window and i3 workspace get flagged |
+| Needs you / finished | desktop notification + bell → tmux window and i3 workspace get flagged. Only from the one you chose on the [card](#attention-flow), if you did |
 | Which sessions wait | i3 bar, left: `⚠ name` needs a permission answer (red), `✓ name` finished (goes away once you focus it); click → jump to it |
 | Full layout for this project | `Ctrl+a n` in tmux (nvim + shell + Claude) |
 | Status line | model · context % · project/branch · 5 h and weekly limits |
@@ -788,7 +813,7 @@ repo inside WSL, because of the symlinks). kitty reads `linux.conf` or `macos.co
 | `direnv` | `.config/direnv/lib/esp_idf.sh` | `use esp_idf` for `.envrc` files (cached ESP-IDF environment) |
 | `vnc` | `.vnc/xstartup`, `.config/systemd/user/vncserver@.service`, `.local/bin/hop` | TigerVNC session (i3) and a user unit to start it at boot: `systemctl --user enable --now vncserver@:1` + `loginctl enable-linger`; `hop` moves Telegram or Firefox between the desk and VNC |
 | `ssh` | `.ssh/config` | generic defaults (connection reuse, keepalive); includes `~/.ssh/config.local` |
-| `flow` | `.local/bin/flow`, `flow-report.timer` | [attention](#attention-flow): "where was I" on coming back, a reminder when Claude waits, weekly / monthly / yearly report with one thing to try |
+| `flow` | `.local/bin/flow`, `.local/share/flow/` (`threads.py`, `card.py`), `flow-report.timer` | [attention](#attention-flow): the card when you come back, a page per day, weekly / monthly / yearly report with one thing to try |
 | `maint` | `.local/bin/pc-cleanup`, `pc-cleanup.timer` | monthly cleanup of unused Docker data, with a notification; `systemctl --user enable --now pc-cleanup.timer` |
 | `gdrive` | `rclone-gdrive.service`, `rclone-shared.service`, `.local/bin/gdrive` | Google Drive at `~/GoogleDrive` (full VFS cache, memory-capped), plus the shared drive when `~/.config/rclone/shared-drive.env` exists: `systemctl --user enable --now rclone-gdrive rclone-shared` |
 | `pdf` | `.local/bin/pdf` | open PDFs in zathura on the screen you're looking at (desk or VNC); without arguments a fuzzy picker (`Ctrl+a p`) |

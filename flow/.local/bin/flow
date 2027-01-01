@@ -1,24 +1,36 @@
 #!/usr/bin/env python3
-"""flow: where your attention goes, and one small thing to try each week.
+"""flow: what you were doing, one card to start again from, and where your attention goes.
 
-  flow                  today
+  flow                  today: what you did, what comes next, where the time went
+  flow day -n N         the same for N days back
+  flow card             show the card now (it comes by itself, see below)
   flow week|month|year [-n N]   that period against the one before (N periods back)
   flow report           the weekly check: writes a report, one notification (timer)
   flow set              show the settings
+  flow set card 20|off          minutes away before the card waits for you
   flow set winddown 00:30|off   late reminder to stop, every 30 min while you're active
-  flow set pullback 10|off      minutes before "Claude is waiting" when you drifted off
-  flow set comeback 20|off      minutes away before a session shows where you were
+  flow set pullback 10|off      minutes before "Claude is waiting", while nothing is chosen
+  flow set comeback 20|off      minutes away before a session shows where you were (card off)
   flow try              the experiment that is running · flow try stop ends it
   flow forget           delete everything it recorded
   flow watch            the recorder (i3 exec_always, one per i3)
 
-Recorded, on this computer only (~/.local/state/flow, readable by you alone):
-when the focus moved, to which program or tmux session, and when you were away.
-Never window titles, addresses or what you type. Raw events are kept 90 days,
-then only totals per day, so months and years can still be compared.
+The card fills the screen with the last three things you had in hand and what comes next
+in each. 1-3 takes you there, 4 is a free half hour, no other key works. It comes when you
+were away, when what you chose has waited 20 minutes while you were elsewhere, and after
+12 focus moves in a row; never twice in 30 minutes, nor while you type, during a call or
+over a full-screen video. While something is chosen, the other Claudes send no popups.
+Emergency exit: Alt+Shift+R (restarts i3 in place, windows stay).
 
-The weekly check first says whether last week's experiment changed its number,
-then suggests at most one new thing. A quiet week suggests nothing.
+Recorded, on this computer only (~/.local/state/flow, readable by you alone): when the
+focus moved, to which program or tmux session, and when you were away. Never window titles
+or addresses. The page of each day also has the titles, next steps and last questions that
+Claude Code keeps anyway. Events and pages are kept 90 days, then only totals per day, so
+months and years can still be compared.
+
+The weekly check first says whether the experiment changed its number, after a week, or
+two for a number that swings by itself. Then it suggests at most one new thing; a quiet
+week suggests nothing.
 """
 import collections
 import contextlib
@@ -28,7 +40,9 @@ import glob
 import json
 import os
 import re
+import shlex
 import shutil
+import signal
 import socket
 import statistics
 import struct
@@ -37,6 +51,9 @@ import sys
 import threading
 import time
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "../share/flow"))
+import threads as recall    # noqa: E402   what Claude Code knows about your sessions
+
 HOME = os.path.expanduser("~")
 STATE = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.join(HOME, ".local/state"), "flow")
 LOG = os.path.join(STATE, "events.log")
@@ -44,21 +61,33 @@ DAYS = os.path.join(STATE, "days.json")
 CONF = os.path.join(STATE, "settings.json")
 TRY = os.path.join(STATE, "experiment.json")
 REPORTS = os.path.join(STATE, "reports")
+PAGES = os.path.join(STATE, "pages")          # one per day: what you did, what comes next
+INDEX = os.path.join(STATE, "threads.json")   # how far each transcript was read
+CARD = os.path.join(STATE, "card.json")       # "at": last answer, "focus": what you chose
 KEYLOG = os.path.join(os.path.dirname(STATE), "keys/usage.log")
 CLAUDE_DIR = os.path.join(HOME, ".cache/claude-status")
 FOCUS_MODE = os.path.join(HOME, ".cache/focus-mode.json")
 NOTE = os.path.join(HOME, ".config/tmux/scripts/note.sh")
 SESSIONS = os.path.join(HOME, ".config/i3/scripts/sessions.py")
+TERM = os.path.join(HOME, ".config/i3/scripts/term.sh")
+DEV = os.path.join(HOME, ".config/tmux_workspaces/dev_claude.sh")
 
-DEFAULTS = {"winddown": None, "pullback": 10, "comeback": 20}
+DEFAULTS = {"card": 20, "winddown": None, "pullback": 10, "comeback": 20}
 DAY_STARTS = 4            # a day runs from 4:00, so a late night belongs to its evening
 KEEP_RAW = 90 * 86400
 AWAY = 180                # s without input: away
 TICK = 20
+MINUTE = float(os.environ.get("FLOW_MINUTE", 60))    # shorter in tools/test-flow.py
+PAUSE = 30 * MINUTE       # never two cards closer than this
+DRIFT = 20 * MINUTE       # what you chose waits, and you are elsewhere, this long
+STILL = MINUTE / 12       # a pause in typing
+FLIPS, FLIP_GAP = 12, 3   # focus moves in a row, s between them at most
+STAY = 300                # s in another program to be on the day's page
 GLANCE = 3                # s: shorter visits are windows passed on the way
 DETOUR = 60               # s: a shorter look elsewhere doesn't end a stretch
 CHAT = {"telegramdesktop", "telegram", "discord", "slack", "signal", "thunderbird"}
 TERMINALS = {"kitty", "gnome-terminal", "xterm", "alacritty"}
+ME = "flow-card"          # the card's own window
 TITLE = re.compile(r"^([A-Za-z0-9_.+-]+):")
 
 
@@ -74,7 +103,6 @@ def read_json(path, default):
 
 
 def write_json(path, data):
-    os.makedirs(STATE, mode=0o700, exist_ok=True)
     tmp = f"{path}.{os.getpid()}"
     with open(tmp, "w") as f:
         json.dump(data, f, indent=1, ensure_ascii=False)
@@ -102,13 +130,20 @@ def place_of(window):
     return re.sub(r"[^a-z0-9_.+-]", "-", cls) or "other"
 
 
+def screen():
+    return os.environ.get("DISPLAY", ":0").split(".")[0]
+
+
 class Watcher:
     def __init__(self):
-        self.disp = os.environ.get("DISPLAY", ":0").split(".")[0]
+        self.disp = screen()
         self.place, self.away = None, False
         self.left = {}                # session → when it lost the focus
         self.reminded, self.wound, self.wrote = set(), 0, 0
         self.guard = threading.RLock()
+        self.flips, self.flipped = 0, 0
+        self.asking, self.child, self.shown = None, None, 0
+        self.paged = 0
 
     def write(self, when, what):
         # never before the last line: already away when the recorder starts
@@ -119,9 +154,10 @@ class Watcher:
     def focus(self, window):
         place = place_of(window)
         with self.guard:
-            if place == self.place:
+            if place in (self.place, ME):
                 return
             now = time.time()
+            self.leaves(now)
             if self.place:
                 self.left[self.place] = now
             self.place = place
@@ -130,31 +166,108 @@ class Watcher:
 
     def came_back(self, gone):
         """Back in a tmux session after a while: tmux shows where you were."""
-        limit = settings()["comeback"]
+        conf = settings()
+        limit = conf["comeback"] if not conf["card"] else None     # the card shows it
         if limit and gone >= limit * 60 and (self.place or "").startswith("tmux:") and os.path.exists(NOTE):
             with contextlib.suppress(OSError):
                 subprocess.Popen(["bash", NOTE, "show", self.place[5:]], start_new_session=True,
                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
-    def tick(self, idle, slept):
+    def tick(self, idle, slept, watching=False):
         now = time.time()
         with self.guard:
             if (idle >= AWAY or slept) and not self.away:
                 self.away = True
                 self.went = now - max(idle, slept)
                 self.write(self.went, "-")
+                self.leaves(self.went)
             elif idle < AWAY and self.away:
                 self.away = False
                 if self.place:
                     self.write(now, self.place)
                     self.came_back(now - self.went)
+            conf = settings()
             if not self.away and not os.path.exists(FOCUS_MODE):
-                conf = settings()
                 self.pull_back(now, conf["pullback"])
                 self.wind_down(now, conf["winddown"])
+            if conf["card"]:
+                if max(idle, slept) >= conf["card"] * MINUTE and not watching:
+                    self.ask("back")
+                elif not self.away and self.drifted(now):
+                    self.ask("drift")
+            # also a while after you left: Claude's recaps come minutes later
+            if now - self.paged >= 900 and (not self.away or now - self.went < 1800):
+                self.paged = now
+                threading.Thread(target=save_page, daemon=True).start()
+
+    # The card: when it comes
+
+    def moved(self, command):
+        """i3 ran a key: many focus moves in a row is looking around, not working."""
+        if re.match(r"focus (left|right|up|down)\b", command):
+            now = time.time()
+            self.flips = self.flips + 1 if now - self.flipped <= FLIP_GAP else 1
+            self.flipped = now
+            if self.flips >= FLIPS and settings()["card"]:
+                self.ask("flips")
+
+    def leaves(self, when):
+        """Note when you last had what you chose in front of you, on any screen."""
+        chosen = read_json(CARD, {})
+        if chosen.get("focus") and self.place == "tmux:" + chosen["focus"]["session"]:
+            write_json(CARD, {**chosen, "seen": when})
+
+    def drifted(self, now):
+        """What you chose waits for you, and you have been elsewhere, for DRIFT."""
+        chosen = read_json(CARD, {})
+        f = chosen.get("focus")
+        if not f:
+            return False
+        open_now = recall.running()
+        live = open_now.get(f["id"]) or next((x for x in open_now.values() if x["pane"] == f["pane"]), None)
+        if not live:
+            if f["pane"]:                          # closed since: nothing is chosen any more
+                write_json(CARD, {**chosen, "focus": None})
+            return False
+        if f["pane"] != live["pane"]:              # opened by the card: its pane is known now
+            write_json(CARD, {**chosen, "focus": {**f, "pane": live["pane"]}})
+        since = max(live["since"], chosen["at"], chosen.get("seen", 0))
+        return not live["busy"] and self.place != "tmux:" + f["session"] and now - since >= DRIFT
+
+    def asked(self):
+        """`flow card` was typed: on this screen, if this is where you are."""
+        from Xlib import display
+        if display.Display().screen().root.screensaver_query_info().idle < 5000:
+            self.ask("now")
+
+    def ask(self, why):
+        recent = max(read_json(CARD, {}).get("at", 0), self.shown)
+        if (why == "now" or time.time() - recent >= PAUSE) and not (self.asking and self.asking.is_alive()):
+            self.asking = threading.Thread(target=self.show_card, args=(why,), daemon=True)
+            self.asking.start()
+
+    def show_card(self, why):
+        """In a process of its own: when that fails, i3's keys come back from here."""
+        if (why == "drift" and not pause_in_typing()) or in_the_way(why):
+            return                                 # asked again at the next tick
+        self.child = subprocess.Popen([sys.executable, os.path.abspath(__file__), "card", why])
+        failed = self.child.wait()
+        self.shown = time.time()                   # also without an answer: not again at once
+        if failed:
+            i3(0, 'mode "default"')
+
+    def stop(self, *_):
+        """Replaced by the recorder of a restarted i3: the card goes too, and counts as
+        answered, or Alt+Shift+R would be no way out."""
+        if self.child and self.child.poll() is None:
+            write_json(CARD, {**read_json(CARD, {}), "at": time.time()})
+            self.child.kill()
+            with contextlib.suppress(OSError, EOFError):
+                i3(0, 'mode "default"')
+        os._exit(0)
 
     def pull_back(self, now, minutes):
-        if not minutes:
+        if not minutes or read_json(CARD, {}).get("focus"):     # then the card does it
             return
         for path in glob.glob(os.path.join(CLAUDE_DIR, "*.json")):
             st = read_json(path, {})
@@ -186,13 +299,53 @@ class Watcher:
         mins, at = (t.hour * 60 + t.minute - DAY_STARTS * 60) % 1440, (h * 60 + m - DAY_STARTS * 60) % 1440
         if mins >= at and now - self.wound >= 1800:
             self.wound = now
-            notify(f"It's {t:%H:%M}", "Good moment to stop. Ctrl+a W parks where you are, tomorrow starts from there.")
+            notify(f"It's {t:%H:%M}", "Good moment to stop. Your place is kept: tomorrow starts from there.")
+
+
+def pause_in_typing():
+    """Wait for a moment without keys or mouse; False when none comes within 2 minutes."""
+    from Xlib import display
+    root = display.Display().screen().root
+    for _ in range(240):
+        if root.screensaver_query_info().idle >= STILL * 1000:
+            return True
+        time.sleep(STILL / 10)
+    return False
+
+
+def in_the_way(why):
+    """Not now: a call (the microphone is in use) or, unless you were away, focus mode,
+    an i3 mode such as resize, or something in full screen that is no terminal."""
+    if why == "now":
+        return False
+    with contextlib.suppress(OSError, subprocess.SubprocessError):
+        if subprocess.run(["pactl", "list", "short", "source-outputs"],
+                          capture_output=True, text=True, timeout=5).stdout.strip():
+            return True
+    if why == "back":
+        return False
+    win = focused(i3(4)) or {}
+    cls = ((win.get("window_properties") or {}).get("class") or "").lower()
+    return os.path.exists(FOCUS_MODE) or i3(12)["name"] != "default" or \
+        bool(win.get("fullscreen_mode") and cls not in TERMINALS)
+
+
+def sock():
+    return os.environ.get("I3SOCK") or subprocess.run(
+        ["i3", "--get-socketpath"], capture_output=True, text=True).stdout.strip()
 
 
 def ipc(path):
     s = socket.socket(socket.AF_UNIX)
     s.connect(path)
     return s
+
+
+def i3(typ, body="", path=None):
+    """Ask i3: 0 run a command, 1 workspaces, 3 outputs, 4 tree, 10 send tick, 12 mode."""
+    with ipc(path or sock()) as s:
+        send(s, typ, body.encode())
+        return recv(s.makefile("rb"))[1]
 
 
 def send(s, typ, body=b""):
@@ -217,28 +370,67 @@ def focused(node):
     return None
 
 
+def take(name, replace=False):
+    """Lock for this screen, held until we end. None when it's taken; REPLACE: end the
+    process that holds it, so a restarted i3 gets a recorder with the code of today."""
+    lock = open(os.path.join(STATE, f"{name}{screen().replace(':', '-')}.lock"), "w")
+    for _ in range(50):
+        with contextlib.suppress(OSError):
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return lock
+        if not replace:
+            return None
+        st = os.fstat(lock.fileno())
+        mine = f"{os.major(st.st_dev):02x}:{os.minor(st.st_dev):02x}:{st.st_ino}"
+        with open("/proc/locks") as f:
+            for p in map(str.split, f):
+                if p[1:2] == ["FLOCK"] and p[5] == mine:
+                    with contextlib.suppress(OSError):
+                        os.kill(int(p[4]), signal.SIGTERM)
+        time.sleep(.1)
+    return None
+
+
+def last_active():
+    """When you last did something, on any screen; 0 without a record."""
+    times = [0]
+    for evs in events().values():
+        for (_, was), (t, place) in zip([(0, "-"), *evs], evs):
+            if (was, place) != ("-", "-"):         # a screen nobody used yet only goes idle
+                times.append(t)
+    return max(times)
+
+
 def watch():
-    os.makedirs(STATE, mode=0o700, exist_ok=True)
     os.chmod(STATE, 0o700)
     w = Watcher()
-    lock = open(os.path.join(STATE, f"watch{w.disp.replace(':', '-')}.lock"), "w")
-    try:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except OSError:
-        return                                     # already running for this i3
-    path = os.environ.get("I3SOCK") or subprocess.run(
-        ["i3", "--get-socketpath"], capture_output=True, text=True).stdout.strip()
+    fresh = take("watch")                          # none runs here yet: i3 has just started
+    locks = fresh or take("watch", replace=True), take("card", replace=True)
+    if not all(locks):
+        sys.exit("flow: another recorder holds the lock and does not end")
+    locks[1].close()                               # only to end a card from before the restart
+    signal.signal(signal.SIGTERM, w.stop)
+    path = sock()
+    started, before = time.time(), last_active()
 
     def ticker():
         from Xlib import display
         d, last = None, time.time()
+        if fresh and settings()["card"] and before and started - before >= settings()["card"] * MINUTE:
+            # The computer was off: once sessions.py has put the terminals back where they
+            # were. VNC (:1) has none to put back
+            while w.disp != ":1" and time.time() - started < 90 and not os.path.exists(path + ".restored"):
+                time.sleep(.5)
+            w.ask("back")
         while True:
-            time.sleep(TICK)
+            time.sleep(min(TICK, 2 * MINUTE))
             now = time.time()
             slept, last = (now - last if now - last > TICK * 4 else 0), now
             try:
                 d = d or display.Display()
-                w.tick(d.screen().root.screensaver_query_info().idle / 1000, slept)
+                saver, limit = d.screen().root.screensaver_query_info(), d.get_screen_saver().timeout
+                # the screensaver is due, yet off: a video holds it, you are watching
+                w.tick(saver.idle / 1000, slept, 0 < limit < saver.idle / 1000 - 30 and not saver.state)
             except Exception as e:                 # X hiccup: try again, never die
                 d = None
                 print(f"flow: {e}", file=sys.stderr)
@@ -252,9 +444,13 @@ def watch():
             win = focused(recv(f)[1])
             if win:
                 w.focus(win)
-            send(s, 2, b'["window"]')
+            send(s, 2, b'["window","binding","tick"]')
             while True:
                 typ, ev = recv(f)
+                if typ == 0x80000005:
+                    w.moved(ev["binding"]["command"])
+                elif typ == 0x80000007 and ev.get("payload") == "flow card":
+                    w.asked()
                 # "title" too: a terminal gets its session name after it opened
                 if typ == 0x80000003 and ev.get("change") in ("focus", "title"):
                     c = ev.get("container") or {}
@@ -267,6 +463,220 @@ def watch():
             with contextlib.suppress(OSError):
                 w.write(time.time(), "-")
             return
+
+
+# ── The card ──────────────────────────────────────────────────────────────────
+
+def ago(s):
+    return f"{max(s, 0) / 60:.0f} min" if s < 5400 else f"{s / 3600:.0f} h" if s < 129600 else f"{s / 86400:.0f} days"
+
+
+def offer(ths, first):
+    """Three to choose from: FIRST, what you asked last, then the open ones that wait for
+    you, latest first."""
+    rest = sorted((t for t in ths if t is not first), key=lambda t: (
+        t is not ths[0], not t["live"], bool(t["live"] and t["live"]["busy"]), -t["last"]))
+    return [first, *rest[:2]]
+
+
+def row(th, now):
+    live = th["live"]
+    note, tone = (f"{ago(now - th['last'])} ago", "dim") if not live else \
+        ("needs your answer", "asks") if live["asks"] else ("Claude is working", "busy") if live["busy"] else \
+        (f"waits {ago(now - live['since'])}", "waits")
+    return {"title": th["title"], "folder": "" if th["folder"] == th["title"] else th["folder"],
+            "next": th["next"], "note": note, "tone": tone}
+
+
+def words(why, first, chosen, now):
+    """Headline and the line under it."""
+    title = f"“{first['title']}”"
+    if why == "drift" and first["live"]:
+        return f"{title} has been waiting for {ago(now - first['live']['since'])}", \
+            f"You chose it at {clock(chosen['at'])}."
+    if why == "flips":
+        return "Looking for something?", "Pick one thing to go on with."
+    day = "" if day_of(first["last"]) == day_of(now) else f" on {dt.datetime.fromtimestamp(first['last']):%A}"
+    return "Welcome back" if why == "back" else "Where you are", f"You were on {title} until {clock(first['last'])}{day}."
+
+
+def card(why):
+    """Show the card on this screen, then go where you chose."""
+    lock = take("card")
+    if not lock or not recall.load(INDEX):
+        return
+    import card as window
+    chosen = read_json(CARD, {})
+    offered, to_open = [], []
+
+    def content():
+        now, ths = time.time(), recall.load(INDEX)
+        f = chosen.get("focus") or {}
+        first = next((t for t in ths if why == "drift" and t["id"] == f.get("id")), ths[0])
+        offered[:] = offer(ths, first)
+        day = day_of(now)
+        lines = timeline(ths, day)[-5:]
+        if not lines:                              # morning: how the last day ended
+            day = day_of(ths[0]["last"])
+            lines = timeline(ths, day)[-5:]
+        head, sub = words(why, first, chosen, now)
+        return {"head": head, "sub": sub, "rows": [row(t, now) for t in offered],
+                "day": "Today" if day == day_of(now) else f"{day:%A}",
+                "today": [(span(a, b), what) for a, b, what in lines]}
+
+    def prepare(n):
+        th = offered[n - 1] if n != window.ELSE else None
+        state = {"at": time.time(), "focus": None}
+        if th:
+            pane = (th["live"] or {}).get("pane")
+            to_open[:] = session_of(th)
+            state["focus"] = {"id": th["id"], "pane": pane, "session": to_open[0], "title": th["title"]}
+        write_json(CARD, state)
+
+    def area():
+        """The monitor you look at."""
+        ws = next(w for w in i3(1) if w["focused"])
+        return next(o["rect"] for o in i3(3) if o["name"] == ws["output"])
+
+    full = [n["id"] for n in windows(i3(4)) if n.get("fullscreen_mode")]
+    mode = i3(12)["name"]
+    i3(0, 'mode "card"')
+    try:
+        window.ask(content, lambda: read_json(CARD, {}).get("at", 0) > chosen.get("at", 0), prepare, area)
+    finally:
+        i3(0, f'mode "{mode if mode != "card" else "default"}"')
+    for cid in full:                               # the card ended their full screen
+        i3(0, f"[con_id={cid}] fullscreen enable")
+    if to_open:
+        show_session(*to_open)
+
+
+def windows(node):
+    if node.get("window"):
+        yield node
+    for c in node.get("nodes", []) + node.get("floating_nodes", []):
+        yield from windows(c)
+
+
+def tmux(*args):
+    """Its answer, or None when it fails."""
+    r = subprocess.run(["tmux", *args], capture_output=True, text=True, timeout=10)
+    return r.stdout.strip() if not r.returncode else None
+
+
+def session_of(th):
+    """(tmux session, command for its terminal or None): ready to be shown."""
+    if th["live"]:
+        pane = th["live"]["pane"]
+        tmux("select-window", "-t", pane, ";", "select-pane", "-Z", "-t", pane)
+        return tmux("display-message", "-p", "-t", pane, "#S"), None
+    # Closed: the same conversation again, in its project's session (names as in dev.sh)
+    n = th["account"]
+    name = re.sub(r"[^A-Za-z0-9_-]", "_", th["folder"]) + "_claude" + (f"_a{n}" if n > 1 else "")
+    if tmux("list-sessions") is None or time.monotonic() < 180:    # just booted: not restored yet
+        subprocess.run([SESSIONS, "wait", name])
+    resume = f"claude --resume {th['id']}"
+    if tmux("has-session", "-t", "=" + name) is None:
+        return name, ["bash", DEV, "-a", str(n), th["cwd"], "--", "--resume", th["id"]]
+    for line in (tmux("list-panes", "-s", "-t", "=" + name, "-F", "#{pane_id} #{pane_tty}") or "").splitlines():
+        pane, tty = line.split()
+        runs = subprocess.run(["ps", "-t", tty, "-o", "args="], capture_output=True, text=True).stdout
+        if "ai-continue.sh claude --waiting" in runs:          # restored, not started yet
+            tmux("send-keys", "-t", pane, "C-c")
+            time.sleep(.5)
+            tmux("select-window", "-t", pane, ";", "select-pane", "-t", pane)
+            break
+    else:
+        pane = tmux("new-window", "-t", f"={name}:", "-n", "claude", "-c", th["cwd"], "-P", "-F", "#{pane_id}")
+    if n > 1:
+        resume = f"CLAUDE_CONFIG_DIR={shlex.quote(f'{HOME}/.claude-{n}')} {resume}"
+    tmux("send-keys", "-t", pane, resume, "Enter")
+    return name, None
+
+
+def show_session(session, command):
+    """Its terminal on this screen, else a new one on a dev workspace (as dev-picker.sh)."""
+    if subprocess.run([SESSIONS, "focus", session]).returncode == 0:
+        return
+    ws = subprocess.run([SESSIONS, "pick-ws"], capture_output=True, text=True).stdout.strip()
+    if ws:
+        i3(0, f'workspace --no-auto-back-and-forth "{ws}"')
+    if not command:
+        tmux("set", "-t", session, "detach-on-destroy", "on")
+        command = ["tmux", "attach", "-t", "=" + session]
+    path = f"PATH={HOME}/.local/bin:{HOME}/.npm-global/bin:{os.environ.get('PATH', '')}"
+    subprocess.Popen([TERM, "env", path, *command], start_new_session=True, stdin=subprocess.DEVNULL,
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+# ── A day ─────────────────────────────────────────────────────────────────────
+
+def clock(t):
+    return f"{dt.datetime.fromtimestamp(t):%H:%M}"
+
+
+def span(a, b):
+    return f"{clock(a)}–{clock(b)}" if b - a >= 60 else clock(a)
+
+
+def bounds(day):
+    return [dt.datetime.combine(d, dt.time(DAY_STARTS)).timestamp() for d in (day, day + dt.timedelta(days=1))]
+
+
+def program(place):
+    if place.startswith("tmux:"):
+        return place[5:] + " (terminal)"
+    name = re.split(r"[_.]", place)[0].removesuffix("desktop")
+    return "Terminal" if name in TERMINALS else name.capitalize()
+
+
+def elsewhere(day, ths):
+    """[(start, end, name)]: stays of STAY or more outside the sessions in THS."""
+    a, b = bounds(day)
+    ours = {re.sub(r"[^A-Za-z0-9_-]", "_", t["folder"]) for t in ths}
+    stays = []
+    for s, e, p in sorted(v for evs in events().values() for v in visits(evs, time.time()) if a <= v[0] < b):
+        if re.sub(r"_claude(_full)?(_a\d+)?$", "", p.removeprefix("tmux:")) in ours:
+            continue
+        last = next((x for x in reversed(stays) if x[2] == p), None)
+        if last and s - last[1] <= 120:
+            last[1], last[3] = e, last[3] + e - s
+        else:
+            stays.append([s, e, p, e - s])
+    return [(s, e, program(p)) for s, e, p, total in stays if total >= STAY]
+
+
+def timeline(ths, day):
+    """[(start, end, what)]: your questions to Claude, and longer stays in other programs."""
+    asked = [(a, b, th["title"]) for a, b, th in recall.stretches(ths, *bounds(day))]
+    return sorted(asked + elsewhere(day, [th for th in ths if any(s <= t < e for t, _ in th["asked"]
+                                                                  for s, e in [bounds(day)])]))
+
+
+def page(day, ths):
+    """One day as text, or ""."""
+    a, b = bounds(day)
+    did = timeline(ths, day)
+    if not did:
+        return ""
+    out = [f"# {day:%A} {day.day} {day:%B %Y}", "", "## What you did", ""]
+    out += [f"- {span(s, e):<11}  {what}" for s, e, what in did]
+    mine = [th for th in ths if th["next"] and any(a <= t < b for t, _ in th["asked"])]
+    if mine:
+        out += ["", "## What comes next", ""] + [f"- **{th['title']}** ({th['folder']}): {th['next']}" for th in mine]
+    return "\n".join(out) + "\n"
+
+
+def save_page(day=None):
+    day = day or day_of(time.time())
+    text = page(day, recall.load(INDEX))
+    if text:
+        os.makedirs(PAGES, mode=0o700, exist_ok=True)
+        path = os.path.join(PAGES, f"{day}.md")
+        with open(f"{path}.{os.getpid()}", "w") as f:
+            f.write(text)
+        os.replace(f"{path}.{os.getpid()}", path)
+    return text
 
 
 # ── Totals per day ────────────────────────────────────────────────────────────
@@ -365,6 +775,12 @@ def totals(now=None):
         ends = [b for _, b, _ in per.get(day, [])] + [last]
         t = dt.datetime.fromtimestamp(max(ends))
         row["end"] = max(round((t - dt.datetime.combine(day, dt.time())).total_seconds() / 3600, 2), row.get("end", 0))
+    ths = recall.load(INDEX, now)
+    for back in range(recall.DAYS - 1):            # a day at the edge is counted only in part
+        day = day_of(now) - dt.timedelta(days=back)
+        late, n = recall.waits(ths, *bounds(day))
+        if n:
+            days.setdefault(day.isoformat(), {})["answers"] = [late, n]
     return dict(sorted(days.items()))
 
 
@@ -377,6 +793,9 @@ def trim():
             first = f.readline().split()
         if not first or int(first[0]) >= cut:
             return
+        for path in glob.glob(os.path.join(PAGES, "*.md")):
+            if os.path.getmtime(path) < cut:
+                os.remove(path)
         with open(LOG, "r+") as f:                 # in place: the recorders append to this file
             keep = [x for x in f if x.split()[0].isdigit() and int(x.split()[0]) >= cut]
             f.seek(0)
@@ -406,6 +825,9 @@ def summary(days, a, b):
     s = {"days": len(seen), "nights": len(ends), "late": sum(e >= 24 for e in ends)}
     if ends:
         s["end"] = statistics.median(ends)
+    late, n = (sum(r["answers"][i] for r in rows if "answers" in r) for i in (0, 1))
+    if n >= 20:
+        s["waits"] = 100 * late / n
     if seen:
         hours = sum(r["active"] for r in seen) / 60
         s.update(hours=hours / len(seen), moves=sum(r["moves"] for r in seen) / hours,
@@ -428,7 +850,8 @@ ROWS = [("hours", "active a day", lambda v: f"{v:.1f} h"),
         ("moves", "moves an hour", lambda v: f"{v:.0f}"),
         ("chats", "looks at chat an hour", lambda v: f"{v:.1f}"),
         ("end", "typical end of the day", hhmm),
-        ("late", "nights past midnight", lambda v: f"{v}")]
+        ("late", "nights past midnight", lambda v: f"{v}"),
+        ("waits", "answers waiting over 10 min", lambda v: f"{v:.0f} %")]
 
 
 def table(now, before):
@@ -451,6 +874,8 @@ def table(now, before):
 # id, metric, better direction, when to suggest it, what to try
 
 IDEAS = [
+    ("card", "waits", -1, lambda s: s.get("waits", 0) >= 30 and not settings()["card"],
+     lambda s: f"{s['waits']:.0f} % of Claude's answers waited over 10 minutes for you. Try the card: flow set card 20"),
     ("winddown", "late", -1, lambda s: s["nights"] >= 5 and s["late"] >= 4,
      lambda s: f"{s['late']} of {s['nights']} nights went past midnight. Try a stop reminder: flow set winddown 00:30"),
     ("chat", "chats", -1, lambda s: s["days"] >= 4 and s.get("chats", 0) >= 4,
@@ -464,16 +889,28 @@ IDEAS = [
                "side by side on one workspace."),
 ]
 REST = 6 * 7              # days before the same idea comes again
+# Numbers that swing by themselves: weeks it takes to tell, and the least change that counts
+SWINGS = {"waits": (2, 8)}
 
 
-def verdict(exp, s):
+def judged(metric, a):
+    """First day of the period that says something about this number, for a week from A."""
+    return a - dt.timedelta(days=7 * (SWINGS.get(metric, (1, 0))[0] - 1))
+
+
+def verdict(exp, days, a, b):
+    """What the experiment did to its number, up to the week from A to B; None: too early."""
     idea = next((i for i in IDEAS if i[0] == exp.get("id")), None)
-    if not idea or idea[1] not in s:
+    if not idea:
         return None
-    label, show = next((lb, sh) for k, lb, sh in ROWS if k == idea[1])
-    old, new = exp["baseline"], s[idea[1]]
-    change = (new - old) * idea[2]
-    word = "it helped, keep it" if change > abs(old) * .15 else "it got worse, drop it" if change < -abs(old) * .15 \
+    _, metric, better = idea[:3]
+    since = judged(metric, a)
+    new, old = summary(days, since, b).get(metric), exp["baseline"]
+    if new is None or (dt.date.fromisoformat(exp["started"]) - since).days > 2:
+        return None                                # it has to run (nearly) all that time
+    label, show = next((lb, sh) for k, lb, sh in ROWS if k == metric)
+    change, least = (new - old) * better, max(abs(old) * .15, SWINGS.get(metric, (1, 0))[1])
+    word = "it helped, keep it" if change > least else "it got worse, drop it" if change < -least \
         else "no real change, drop it unless you like it"
     return f"{label}: {show(old)} → {show(new)}, {word}."
 
@@ -486,20 +923,19 @@ def report(today=None):
     now, before = summary(days, a, b), summary(days, *period("week", 2, today)[:2])
     exp = read_json(TRY, {})
     past = exp.get("past", {})
-    lines, headline = [], None
+    lines = []
     this = (today or day_of(time.time())).isoformat()
-    if exp.get("id") and exp["started"] < this:    # run twice on one day: still the same experiment
-        v = verdict(exp, now)
-        if v:
-            lines.append(f"Last week's try ({exp['id']}): {v}")
-            headline = v
-            past[exp["id"]] = this
-            exp = {"past": past}
+    headline = verdict(exp, days, a, b)
+    if headline:
+        lines.append(f"Your try ({exp['id']}): {headline}")
+        past[exp["id"]] = this
+        exp = {"past": past}
     if not exp.get("id"):
         for iid, metric, _, when, text in IDEAS:
             rested = iid not in past or (dt.date.fromisoformat(this) - dt.date.fromisoformat(past[iid])).days >= REST
             if rested and not (iid == "winddown" and settings()["winddown"]) and when(now):
-                exp = {"id": iid, "text": text(now), "baseline": now[metric], "started": this, "past": past}
+                exp = {"id": iid, "text": text(now), "started": this, "past": past,
+                       "baseline": summary(days, judged(metric, a), b)[metric]}
                 lines.append("This week, try one thing: " + exp["text"])
                 break
         else:
@@ -526,16 +962,36 @@ def show(kind, back):
     print(f"\n{name}\n\n{table(summary(days, a, b), summary(days, *period(kind, back + 1)[:2]))}\n")
 
 
-def today():
-    d = day_of(time.time())
+def show_day(back):
+    d = day_of(time.time()) - dt.timedelta(days=back)
+    text = save_page() if not back else ""
+    if back:                                       # as it ended; else from what Claude Code still has
+        with contextlib.suppress(OSError):
+            with open(os.path.join(PAGES, f"{d}.md")) as f:
+                text = f.read()
+        text = text or page(d, recall.load(INDEX))
+    if sys.stdout.isatty():
+        text = re.sub(r"(?m)^#+ (.*)$|\*\*(.*?)\*\*", lambda m: f"\033[1m{m[1] or m[2]}\033[0m", text)
+    print("\n" + (text or "Nothing recorded on that day."))
     row = totals().get(d.isoformat(), {})
-    if not row.get("active"):
-        return print("Nothing recorded yet today.")
-    print(f"\n  active {row['active'] / 60:.1f} h · longest stretch {row['longest']:.0f} min · "
-          f"{row['moves']} moves · chat {row['chats']}×\n")
-    for p, m in list(row["places"].items())[:8]:
-        print(f"  {p.removeprefix('tmux:')[:34]:<35}{m:>5.0f} min")
-    print()
+    if row.get("active"):
+        print(f"active {row['active'] / 60:.1f} h · longest stretch {row['longest']:.0f} min · "
+              f"{row['moves']} moves · chat {row['chats']}×\n")
+        for p, m in list(row["places"].items())[:8]:
+            print(f"  {p.removeprefix('tmux:')[:34]:<35}{m:>5.0f} min")
+        print()
+
+
+def request():
+    """`flow card`: the recorder of the screen in front of you shows it."""
+    told = 0
+    run = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
+    for path in glob.glob(run + "/i3/ipc-socket.*"):
+        with contextlib.suppress(OSError, EOFError):
+            i3(10, "flow card", path)
+            told += 1
+    if not told:
+        sys.exit("flow: no i3 is running")
 
 
 def configure(args):
@@ -544,6 +1000,8 @@ def configure(args):
         key, val = args
         if val == "off":
             conf[key] = None
+            if key == "card":                      # nothing is chosen: every Claude may tell you again
+                write_json(CARD, {**read_json(CARD, {}), "focus": None})
         elif key == "winddown" and re.fullmatch(r"([01]?\d|2[0-3]):[0-5]\d", val):
             conf[key] = val
         elif key != "winddown" and re.fullmatch(r"[1-9]\d{0,2}", val):
@@ -552,7 +1010,7 @@ def configure(args):
             sys.exit(f"flow: {key} takes {'HH:MM' if key == 'winddown' else 'minutes'} or off")
         write_json(CONF, conf)
     elif args:
-        sys.exit("flow set winddown HH:MM|off · pullback MINUTES|off · comeback MINUTES|off")
+        sys.exit("flow set card MINUTES|off · winddown HH:MM|off · pullback MINUTES|off · comeback MINUTES|off")
     for k in DEFAULTS:
         print(f"  {k:<10}{conf[k] if conf[k] else 'off'}")
 
@@ -561,10 +1019,14 @@ def main():
     a = sys.argv[1:]
     cmd = a[0] if a else ""
     if cmd == "":
-        today()
-    elif cmd in ("week", "month", "year"):
-        ok = len(a) == 1 or (len(a) == 3 and a[1] == "-n" and a[2].isdigit())
-        show(cmd, int(a[2]) if len(a) == 3 else 0) if ok else sys.exit(f"flow {cmd} [-n N]")
+        show_day(0)
+    elif cmd in ("day", "week", "month", "year"):
+        if not (len(a) == 1 or (len(a) == 3 and a[1] == "-n" and a[2].isdigit())):
+            sys.exit(f"flow {cmd} [-n N]")
+        back = int(a[2]) if len(a) == 3 else 0
+        show_day(back) if cmd == "day" else show(cmd, back)
+    elif cmd == "card":
+        card(a[1]) if a[1:] and a[1] in ("back", "drift", "flips", "now") else request()
     elif cmd == "watch":
         watch()
     elif cmd == "report":
@@ -581,10 +1043,11 @@ def main():
             print(exp.get("text") or "No experiment running; the next check is on Monday.")
     elif cmd == "forget":
         if input(f"Delete everything in {STATE}? [y/N] ").strip().lower() == "y":
-            for p in (LOG, DAYS, TRY):
+            for p in (LOG, DAYS, TRY, INDEX, CARD):
                 with contextlib.suppress(FileNotFoundError):
                     os.remove(p)
-            shutil.rmtree(REPORTS, ignore_errors=True)
+            for p in (REPORTS, PAGES):
+                shutil.rmtree(p, ignore_errors=True)
             print("Deleted. Recording goes on; to stop it, remove `flow watch` from the i3 config.")
     else:
         print(__doc__.strip())
@@ -593,4 +1056,5 @@ def main():
 
 if __name__ == "__main__":
     os.umask(0o077)
+    os.makedirs(STATE, exist_ok=True)
     main()

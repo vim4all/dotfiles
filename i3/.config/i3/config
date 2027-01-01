@@ -386,6 +386,14 @@ exec_always --no-startup-id ~/.local/bin/keys i3-log
 # A tool to try each day (bar: 💡), hints when doing something the long way,
 # and a keep/drop review after two weeks (`learn`; one watcher per i3)
 exec_always --no-startup-id ~/.local/bin/learn watch
-# Where attention goes (local, no titles): weekly report with one thing to try,
-# "where was I" on coming back, a reminder when Claude waits (`flow --help`)
+# What you were doing and where attention goes (local): a card to start again from when
+# you come back, a page per day, a weekly report with one thing to try (`flow --help`)
 exec_always --no-startup-id ~/.local/bin/flow watch
+# The card covers every monitor, and while it is up only its own 1-4 work, and these two
+for_window [class="^flow-card$"] fullscreen enable global
+mode "card" {
+    #: Lock the screen
+    bindsym $mod+Shift+x exec --no-startup-id ~/.config/i3/scripts/lock.sh
+    #: Emergency exit from flow's card (restarts i3, windows stay)
+    bindsym $mod+Shift+r restart
+}

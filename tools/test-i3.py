@@ -148,11 +148,11 @@ class Desk:
         self.d.sync()
         return True
 
-    def window(self, title):
+    def window(self, title, cls="test"):
         s = self.d.screen()
         w = s.root.create_window(0, 0, 300, 200, 0, s.root_depth, background_pixel=0x1e1e2e)
         w.set_wm_name(title)
-        w.set_wm_class("test", "test")
+        w.set_wm_class(cls, cls)
         w.map()
         self.d.sync()
         until(lambda: self.focused() == title)

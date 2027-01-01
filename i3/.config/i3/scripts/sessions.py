@@ -9,13 +9,15 @@ windows attached to them or the i3 workspace each one was on. This script:
            terminal per recorded session and move it to its workspace
   run      restore, then save every minute (started by i3 at login on :0)
   focus S  focus the terminal already showing session S (exit 1 if none)
+  wait S   start tmux if it isn't up, and wait until it has restored session S
   pick-ws  print the dev workspace a new session terminal should open on:
            the first of DEV_WORKSPACES with fewer than PER_WORKSPACE session
            terminals, else the one with the fewest (used by dev-picker.sh)
 
 A terminal is matched to its session through the window title, which tmux
 sets to "SESSION:WINDOW:NAME - ..." (set-titles on).
-State: ~/.local/state/i3-sessions.json
+State: ~/.local/state/i3-sessions.json. Once the terminals are back, a file next to i3's
+socket says so (flow's card waits for it: i3 moves no window while that is up).
 """
 import fcntl
 import json
@@ -158,6 +160,8 @@ def main() -> None:
         restore()
     elif cmd == "focus" and len(sys.argv) > 2:
         sys.exit(0 if focus(sys.argv[2]) else 1)
+    elif cmd == "wait" and len(sys.argv) > 2:
+        sys.exit(0 if sys.argv[2] in start_tmux({sys.argv[2]}) else 1)
     elif cmd == "pick-ws":
         print(pick_workspace())
     elif cmd == "run":
@@ -174,6 +178,7 @@ def main() -> None:
             restore()
         except (ValueError, OSError) as e:
             print(f"sessions: restore skipped: {e}", file=sys.stderr)
+        open(os.environ.get("I3SOCK", "/tmp/i3-sessions") + ".restored", "w").close()
         while True:
             time.sleep(SAVE_EVERY)
             try:

@@ -14,6 +14,9 @@ the approved tool has run, or the turn is over.
 The bell goes to Claude's terminal: inside tmux it flags the window in the
 status bar, and gnome-terminal sets the urgency hint so i3 marks the workspace.
 
+While I have chosen another Claude on flow's card (`flow --help`), this one sends no popup
+and no bell: the i3 bar counts it.
+
 Each event also records the session's state for the i3 bar
 (~/.config/i3/scripts/i3status-bt.py), one file per tmux pane in
 ~/.cache/claude-status/:  {"session", "pane", "project", "state", "since"}
@@ -32,8 +35,9 @@ import time
 import zlib
 
 STATUS_DIR = os.path.expanduser("~/.cache/claude-status")
-ASKED_DIR = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"),
-                         "where-was-i", "asked")
+STATE = os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state")
+ASKED_DIR = os.path.join(STATE, "where-was-i", "asked")
+CARD = os.path.join(STATE, "flow", "card.json")
 
 
 def claude_tty() -> str:
@@ -169,6 +173,20 @@ def close_popup(data: dict) -> None:
         subprocess.run(["dunstify", "-C", popup_id(data)], timeout=3)
 
 
+def held_back(data: dict) -> bool:
+    """I chose another Claude on flow's card. Not for one outside tmux, which the bar
+    doesn't know, nor for half a day: then the card itself has stopped working."""
+    pane = os.environ.get("TMUX_PANE")
+    try:
+        with open(CARD) as f:
+            card = json.load(f)
+        focus = card["focus"]
+        return bool(pane and focus and pane != focus["pane"] and data.get("session_id") != focus["id"]
+                    and time.time() - card["at"] < 12 * 3600)
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+
+
 def remember(prompt) -> None:
     """Keep the last real request per tmux session: tmux scripts/note.sh shows
     it when you come back after a while. Local, readable by you alone."""
@@ -220,7 +238,9 @@ def main() -> None:
         close_popup(data)
         return
 
-    bell()
+    quiet = held_back(data)
+    if not quiet:
+        bell()
     if event != "notification":  # stop
         if not waits:
             set_state("done", cwd)
@@ -230,6 +250,8 @@ def main() -> None:
     kind = data.get("notification_type", "")
     if kind in ("permission_prompt", "agent_needs_input"):
         set_state("ask", cwd, **who_asks(was))
+    if quiet:
+        return
     urgency = "critical" if kind == "permission_prompt" else "normal"
     popup = ["-a", "Claude Code", "-u", urgency, f"Claude · {where(cwd)}",
              data.get("message") or "Claude needs your attention"]

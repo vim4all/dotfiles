@@ -58,6 +58,8 @@ BT_SCRIPT = os.path.expanduser("~/.config/i3/scripts/rofi-bluetooth.sh")
 KBD_TOGGLE = os.path.expanduser("~/.config/i3/scripts/toggle-kbd.py")
 SESSIONS = os.path.expanduser("~/.config/i3/scripts/sessions.py")
 CLAUDE_DIR = os.path.expanduser("~/.cache/claude-status")
+CARD = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"),
+                    "flow", "card.json")
 POM = os.path.expanduser("~/.config/tmux_workspaces/pom.py")
 POM_STATE = os.path.expanduser("~/.cache/pom/state.json")
 VAULT = os.environ.get("OBSIDIAN_VAULT") or os.path.expanduser("~/Documents/RemoteKnowledgeBase")
@@ -201,6 +203,15 @@ def _focused_title():
         return ""
 
 
+def _chosen():
+    """tmux session of the Claude picked on flow's card, or ""."""
+    try:
+        with open(CARD) as f:
+            return json.load(f)["focus"]["session"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return ""
+
+
 def claude_block():
     global _claude_first
     panes = _live_panes()
@@ -239,8 +250,16 @@ def claude_block():
         s = re.sub(r"_(?:claude|gemini|agy|open|opencode|none)(?:_full)?(?:_a\d+)?$", "", s)
         return s if len(s) <= 18 else s[:17] + "…"
 
+    chosen, others = _chosen(), 0
+    if chosen:                                   # the others: only how many, in grey
+        others = sum(s != chosen for _, s in ask + done)
+        ask, done = ([x for x in rows if x[1] == chosen] for rows in (ask, done))
+        if not ask and not done:
+            return {"name": "claude", "full_text": f"󰚩 +{others}", "color": "#7f849c"}
+        _claude_first = chosen
     items = [f"⚠ {short(s)}" for _, s in ask] + [f"✓ {short(s)}" for _, s in done]
-    text = "  ".join(items[:3]) + (f"  +{len(items) - 3}" if len(items) > 3 else "")
+    others += len(items[3:])
+    text = "  ".join(items[:3]) + (f"  +{others}" if others else "")
     block = {"name": "claude", "full_text": f"󰚩 {text}",
              "color": "#fab387" if ask else "#a6e3a1"}
     if ask:
