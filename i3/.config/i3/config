@@ -122,10 +122,13 @@ workspace $ws10 output $mon_laptop
 workspace_auto_back_and_forth yes
 # Alt+Esc: back to the window you were just in, on any workspace or monitor
 # (again: return). Covers the old "previous workspace" too: its window is the
-# one you were in. scripts/focus-last.py; the recorder runs once per i3.
+# one you were in. `nop hop …` keys start no process: scripts/hop.py, one per
+# display, hears them over i3's IPC (after editing it: Alt+Shift+R, not reload).
 #: Back to the previous window (again: return)
-bindsym $mod+Escape exec --no-startup-id ~/.config/i3/scripts/focus-last.py
-exec_always --no-startup-id ~/.config/i3/scripts/focus-last.py daemon
+bindsym $mod+Escape nop hop last
+#: Next Claude session that needs me (else an urgent window)
+bindsym $mod+u      nop hop waiting
+exec_always --no-startup-id ~/.config/i3/scripts/hop.py daemon
 
 # ── App → workspace ───────────────────────────────────────────────────────────
 # Find a window's class with: xprop WM_CLASS (then click the window)
@@ -149,7 +152,7 @@ bindsym $mod+Return  exec --no-startup-id ~/.config/i3/scripts/term.sh
 #: Close window
 bindsym $mod+Shift+q kill
 #: App launcher (rofi)
-bindsym $mod+d       exec --no-startup-id rofi -show drun
+bindsym $mod+d       exec --no-startup-id ~/.config/i3/scripts/launcher.sh
 #: Window switcher (rofi)
 bindsym $mod+Tab     exec --no-startup-id rofi -show window
 #: Clipboard history (rofi)
@@ -178,7 +181,7 @@ bindsym $mod+Shift+x exec --no-startup-id ~/.config/i3/scripts/lock.sh
 #: Bluetooth menu
 bindsym $mod+F8       exec --no-startup-id ~/.config/i3/scripts/rofi-bluetooth.sh
 #: Toggle keyboard layout
-bindsym $mod+grave    exec --no-startup-id ~/.config/i3/scripts/toggle-kbd.py
+bindsym $mod+grave    nop hop layout
 #: Screenshot: area + arrows/marks -> clipboard (image) and PRIMARY (path)
 bindsym $mod+Shift+s     exec --no-startup-id ~/.local/bin/shot
 # Re-apply the monitor layout after plugging monitors in or out (F7 = the

@@ -5,6 +5,7 @@
 # - every Python script compiles
 # - every tracked JSON file parses
 # - shellcheck at severity "error", if installed (apt install shellcheck)
+# - the i3 keys, pressed for real (tools/test-i3.py), if i3 and Xtigervnc are installed
 # - gitleaks over the whole history, if installed (install.sh --deps)
 set -uo pipefail
 cd "$(dirname "$(realpath "$0")")/.."
@@ -40,6 +41,12 @@ if command -v shellcheck >/dev/null; then
   shellcheck -S error "${sh_files[@]}" && echo "shellcheck: no errors" || bad "shellcheck"
 else
   echo "shellcheck: not installed, skipped"
+fi
+
+if command -v i3 >/dev/null && command -v Xtigervnc >/dev/null; then
+  tools/test-i3.py || bad "i3 keys"
+else
+  echo "i3 keys: i3 or Xtigervnc not installed, skipped"
 fi
 
 if command -v gitleaks >/dev/null; then

@@ -365,7 +365,10 @@ def rofi_sheet():
         return
     b = bs[int(r.stdout)]
     if b['src'] == 'i3' and not b['key'].startswith('['):
-        subprocess.run(['i3-msg', '-q', b['cmd']])
+        if b['cmd'].startswith('nop hop '):         # handled by scripts/hop.py, not i3
+            subprocess.run(['i3-msg', '-q', '-t', 'send_tick', b['cmd'][4:]])
+        else:
+            subprocess.run(['i3-msg', '-q', b['cmd']])
         with open(LOG, 'a') as f:                   # count it like a key press
             f.write(f"{int(time.time())} i3 {key_token(b['id'])}\n")
 

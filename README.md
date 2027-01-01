@@ -42,6 +42,7 @@ Then open tmux and press `Ctrl+a I` to install the tmux plugins, and log into i3
 | `sudo system/setup.sh` | the `/etc` settings stow can't link: zram swap, battery limit, Docker and journal log caps, disk scheduler, keyboard, unused services off |
 | `./sync.sh` | pull this repo and the Windows / macOS ones next to it, check their keys still match ([three platforms](#three-platforms)) |
 | `tools/check.sh` | static checks (shell syntax, Python, JSON, shellcheck, gitleaks); CI runs the same on every push |
+| `tools/test-i3.py` | press every i3 key in a headless X server, in both layouts, and test the jump keys; `check.sh` runs it where i3 and TigerVNC are installed |
 
 It also creates the [local files](#local-never-committed) that are not in this public repo.
 
@@ -122,7 +123,7 @@ has every key; this section is about *when* to use which.
    screen, on the same workspace, and tmux has restored the sessions (Claude panes come back with
    `claude --continue`). Telegram and Discord open on `5: chat`.
 2. **Glance at the i3 bar** (top left): `⚠ name` = a Claude session waits for an answer,
-   `✓ name` = one finished. Click to jump there. `󰚇 3` = three captured thoughts wait in the
+   `✓ name` = one finished. `Alt+U` (or a click) jumps there. `󰚇 3` = three captured thoughts wait in the
    Obsidian inbox (right click opens it).
 3. **Pull other machines' changes** to these dotfiles when you worked elsewhere: `cd ~/dotfiles && ./sync.sh`.
 
@@ -289,6 +290,7 @@ and tmux stays off it. The same rules apply on Windows (GlazeWM) and macOS (Aero
 | `Alt+H J K L` / `+Shift` | focus / move (arrows work too) |
 | `Alt+1…0` / `+Shift` | go to / move window to workspace |
 | `Alt+Esc` | back to the previous **window**, on any workspace or monitor (again: return) |
+| `Alt+U` | next Claude session that needs me (questions first, then finished); else an urgent window |
 | `Alt+Shift+Q` | close window |
 | `Alt+F` | fullscreen |
 | `Alt+Shift+F` | focus mode: fullscreen + notifications held back + Pomodoro; off at the break or on the same key |

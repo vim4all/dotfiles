@@ -13,12 +13,13 @@ workspaces, Obsidian overlay. Reload after edits with `Alt + Shift + C`.
 | `scripts/quick-capture.sh` | rofi prompt → append a line to `99_Input/Inbox.md` in the vault |
 | `scripts/i3status-bt.py` | bar status: i3status wrapper adding Bluetooth, layout, Claude, Pomodoro (time bar), inbox count, focus mode, break-nudge, CPU temperature (from 85 °C) and low battery (warns at 20 / 10 %, sleeps at 5 %) blocks |
 | `scripts/focus-mode.py` | `Alt + Shift + F`: fullscreen + dunst paused + Pomodoro; the bar ends it when the work phase does |
-| `scripts/focus-last.py` | `Alt + Esc`: back to the previously focused window (`daemon` records focus, one per i3) |
+| `scripts/hop.py` | `Alt + Esc` (previous window), `Alt + U` (next waiting Claude) and ``Alt + ` `` (layout): one resident process per display, so a press starts nothing; the config binds them to `nop hop …`. Restart i3 after editing it |
+| `scripts/launcher.sh` | `Alt + D`: rofi with its `.desktop` cache, rebuilt when an app folder changed |
 | `scripts/monitors.sh` | xrandr layout VGA → DP → LVDS (left to right) at login; links nouveau PRIME provider, detects output names |
 | `scripts/rofi-bluetooth.sh` | rofi Bluetooth menu |
-| `scripts/toggle-kbd.py` | toggle keyboard layout us ↔ ua (XKB) |
-| `scripts/lock.sh` | i3lock with notifications paused (xss-lock and `Alt + Shift + X`) |
-| `scripts/xkb.py` | raw XKB requests shared by `toggle-kbd.py` and `i3status-bt.py` |
+| `scripts/toggle-kbd.py` | keyboard layout us ↔ ua (XKB): click on the bar; `us` = switch to us (`lock.sh`) |
+| `scripts/lock.sh` | i3lock with notifications paused, keyboard in us for the password (xss-lock and `Alt + Shift + X`) |
+| `scripts/xkb.py` | raw XKB requests shared by `hop.py`, `toggle-kbd.py` and `i3status-bt.py` |
 
 ## Look
 
@@ -73,6 +74,7 @@ with `claude --continue`; `Ctrl + O` opens the folder (or the session's folder) 
 | `Alt + F` | fullscreen |
 | `Alt + Shift + F` | focus mode on / off (fullscreen, notifications held back, Pomodoro) |
 | `Alt + Esc` | back to the previous window (any workspace; again: return) |
+| `Alt + U` | next Claude session that needs me: questions first, then finished ones; else an urgent window |
 | `Alt + S` / `W` / `E` | stacking / tabbed / toggle split |
 | `Alt + Shift + Space` | toggle floating |
 | `Alt + Space` | focus tiling ↔ floating |
