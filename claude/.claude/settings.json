@@ -40,6 +40,16 @@
         ]
       }
     ],
+    "PermissionRequest": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 ~/.claude/hooks/notify.py asks"
+          }
+        ]
+      }
+    ],
     "PostToolUse": [
       {
         "matcher": "*",

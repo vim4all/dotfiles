@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
 """Claude Code hook: tell me when Claude needs input or has finished.
 
-  notify.py notification  — desktop popup (notify-send) + terminal bell
+  notify.py notification  — desktop popup + terminal bell
   notify.py stop          — terminal bell only (turn finished)
   notify.py prompt        — I sent a prompt: Claude is working again
-  notify.py tool          — a tool ran (so a permission prompt was answered)
+  notify.py asks          — a permission prompt opened: note who asks
+  notify.py tool          — a tool ran (so a permission prompt may be answered)
   notify.py end           — the Claude session ended
+
+The popup goes away when the question is answered. Claude Code tells that only once
+the approved tool has run, or the turn is over.
 
 The bell goes to Claude's terminal: inside tmux it flags the window in the
 status bar, and gnome-terminal sets the urgency hint so i3 marks the workspace.
@@ -13,7 +17,8 @@ status bar, and gnome-terminal sets the urgency hint so i3 marks the workspace.
 Each event also records the session's state for the i3 bar
 (~/.config/i3/scripts/i3status-bt.py), one file per tmux pane in
 ~/.cache/claude-status/:  {"session", "pane", "project", "state", "since"}
-  state: "ask"  — waiting for a permission answer / input
+  state: "ask"  — waiting for a permission answer / input; "asker" (if known) is
+                  the agent that asks, "" for the main Claude
          "done" — turn finished, waiting for the next prompt
          "busy" — working
 """
@@ -24,6 +29,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import zlib
 
 STATUS_DIR = os.path.expanduser("~/.cache/claude-status")
 ASKED_DIR = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"),
@@ -88,24 +94,23 @@ def status_file() -> str:
     return os.path.join(STATUS_DIR, pane.lstrip("%") + ".json") if pane else ""
 
 
-def read_state() -> str:
+def read_state() -> dict:
     try:
         with open(status_file()) as f:
-            return json.load(f).get("state", "")
+            return json.load(f)
     except (OSError, ValueError):
-        return ""
+        return {}
 
 
-def set_state(state: str, cwd: str) -> None:
+def set_state(state: str, cwd: str, **more) -> None:
     """Record this pane's Claude state; only for Claude running inside tmux."""
     path = status_file()
     if not path:
         return
     if state == "":
-        try:
-            os.remove(path)
-        except OSError:
-            pass
+        for f in (path, asks_file()):
+            with contextlib.suppress(OSError):
+                os.remove(f)
         return
     session = tmux_session()
     if not session:
@@ -117,11 +122,51 @@ def set_state(state: str, cwd: str) -> None:
         with os.fdopen(fd, "w") as f:
             json.dump({"session": session, "pane": os.environ["TMUX_PANE"],
                        "project": os.path.basename(cwd.rstrip("/")),
-                       "state": state, "since": int(time.time())}, f)
+                       "state": state, "since": int(time.time()), **more}, f)
         os.replace(tmp, path)
     except OSError:
         with contextlib.suppress(OSError):
             os.unlink(tmp)
+
+
+def asks_file() -> str:
+    """Who asks, noted 6 s before the popup. A file of its own: the main Claude may
+    finish its turn, and write its state, at the same moment."""
+    return status_file().replace(".json", ".asks")
+
+
+def who_asks(was: dict) -> dict:
+    try:
+        with open(asks_file()) as f:
+            who = {"asker": f.read()}
+        os.remove(asks_file())
+        return who
+    except OSError:     # not noted, or a second question while one is open
+        return {"asker": was["asker"]} if "asker" in was else {}
+
+
+def still_open(was: dict, data: dict) -> bool:
+    """A question waits, and this step is no answer to it. After an answer only the one
+    who asked goes on; the others work all the time: agents in the background, or the
+    main Claude while an agent asks."""
+    if was.get("state") != "ask" or "asker" not in was:
+        return False
+    asker, prompt = was["asker"], str(data.get("prompt", ""))
+    if prompt:      # typed by me, or an agent has ended (its id is in the text)
+        return prompt.startswith("<task-notification>") and asker not in prompt
+    # Nor is a call that ran before the question (duration_ms leaves out the wait for me)
+    began = time.time() - data.get("duration_ms", 0) / 1000
+    return data.get("agent_id", "") != asker or began < was["since"]
+
+
+def popup_id(data: dict) -> str:
+    """One number per Claude: dunst then replaces its last popup, and can close it."""
+    return str(zlib.crc32(str(data.get("session_id")).encode()) % 900_000 + 100_000)
+
+
+def close_popup(data: dict) -> None:
+    with contextlib.suppress(OSError, subprocess.SubprocessError):
+        subprocess.run(["dunstify", "-C", popup_id(data)], timeout=3)
 
 
 def remember(prompt) -> None:
@@ -151,34 +196,48 @@ def main() -> None:
         data = {}
     cwd = data.get("cwd") or os.getcwd()
 
+    was = read_state()
+    waits = still_open(was, data)
+
+    if event == "asks":
+        with contextlib.suppress(OSError), open(asks_file(), "w") as f:
+            f.write(data.get("agent_id", ""))
+        return
     if event == "prompt":
         remember(data.get("prompt"))
-        set_state("busy", cwd)
+        if not waits:
+            set_state("busy", cwd)
+            close_popup(data)
         return
     if event == "tool":
-        if read_state() == "ask":  # the prompt was answered and the tool ran
+        if was.get("state") == "ask" and not waits:     # the prompt was answered and the tool ran
             set_state("busy", cwd)
+            if "asker" in was:          # else it may be someone else's tool: wait for the turn's end
+                close_popup(data)
         return
     if event == "end":
         set_state("", cwd)
+        close_popup(data)
         return
 
     bell()
     if event != "notification":  # stop
-        set_state("done", cwd)
+        if not waits:
+            set_state("done", cwd)
+            close_popup(data)
         return
 
     kind = data.get("notification_type", "")
     if kind in ("permission_prompt", "agent_needs_input"):
-        set_state("ask", cwd)
+        set_state("ask", cwd, **who_asks(was))
     urgency = "critical" if kind == "permission_prompt" else "normal"
-    title = f"Claude · {where(cwd)}"
-    body = data.get("message") or "Claude needs your attention"
-    try:
-        subprocess.run(["notify-send", "-a", "Claude Code", "-u", urgency, title, body],
-                       timeout=3)
-    except (OSError, subprocess.SubprocessError):
-        pass
+    popup = ["-a", "Claude Code", "-u", urgency, f"Claude · {where(cwd)}",
+             data.get("message") or "Claude needs your attention"]
+    with contextlib.suppress(OSError, subprocess.SubprocessError):
+        try:
+            subprocess.run(["dunstify", "-r", popup_id(data), *popup], timeout=3)
+        except FileNotFoundError:       # no dunst (macOS): a plain one, gone after a while
+            subprocess.run(["notify-send", *popup], timeout=3)
 
 
 if __name__ == "__main__":
