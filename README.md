@@ -134,7 +134,7 @@ The default is **dev-claude**: Claude on top (~75 %), a shell below. Use the ful
 
 | # | Step | Keys |
 |---|---|---|
-| 1 | Open the project: running sessions are on top, then `~/wrk_dir/<group>/`, then recent folders | `Alt+P`, type, `Enter` (`Ctrl+R` = resume Claude's last conversation) |
+| 1 | Open the project: running sessions are on top, then the folders you use most, then the other projects | `Alt+P`, type, `Enter` (`Ctrl+R` = resume Claude's last conversation) |
 | 2 | Tell Claude the task in the top pane | type in the Claude pane |
 | 3 | Do something else while it works: a desktop notification + `⚠` in the i3 bar when it needs an answer, `✓` when it's done | `Alt+1` / `Alt+2` … |
 | 4 | Build / test / flash in the shell pane — output stays visible, and Claude can read it | `Ctrl+a r`, pick `run_*.sh`; `Ctrl+a r` `Enter` reruns the last one |
@@ -337,17 +337,19 @@ Change the map in `i3/.config/i3/config` (`App → workspace` section); `xprop W
 
 ### Project picker
 
-`Alt+P` lists, top to bottom: running tmux sessions (`● name  ·  folder`), projects in `~/wrk_dir/<group>/`
-(as `work/telemetry`), then up to 15 of zoxide's frecent folders.
+`Alt+P` lists, top to bottom: running tmux sessions (`● name  ·  folder`), your home, the folders you use most
+(zoxide, 30 in all), then the other projects in `~/wrk_dir/<group>/` (as `work/firmware`).
 
 | Key | Action |
 |---|---|
 | `Enter` | open: attach the session, or start a dev-claude workspace in the folder |
 | `Ctrl+R` | the same with `claude --continue` (resume) |
+| `Ctrl+2`, `Ctrl+3` … | the same with that Claude account (`~/.claude-2` …) |
 | `Ctrl+O` | open the folder in VimCommander |
 | `Ctrl+K` | kill the session (asks first) |
 
-The terminal version, `dev` (opens by itself on an SSH login), has the same keys except `Ctrl+O`.
+The terminal version, `dev` (opens by itself on an SSH login), has the same keys except `Ctrl+O`; there `Ctrl+T`
+asks for the Claude account.
 A session already on screen is focused, not opened twice. New terminals go to `2: dev` (main screen), then `1: dev`,
 then `3: ref`, two per workspace.
 
@@ -532,7 +534,7 @@ weekly check is `systemctl --user enable --now flow-report.timer`.
 ### Phone (iSH over SSH)
 
 - **Login opens the picker** (`dev`, the [project picker](#project-picker) in fzf): `Enter` open ·
-  `Ctrl+R` resume Claude · `Ctrl+K` kill · `Esc` plain shell. Skip it once with `ssh -t host 'DEV_NO_PICKER=1 bash -l'`.
+  `Ctrl+R` resume Claude · `Ctrl+T` another account · `Ctrl+K` kill · `Esc` plain shell. Skip it once with `ssh -t host 'DEV_NO_PICKER=1 bash -l'`.
 - **`Ctrl+a m` menu**: the same tools full screen, same letters as `Ctrl+a`, then a letter:
   `t` scratch · `g` lazygit · `o` open file · `e` vifm · `r` run script · `S` serial · `W` where was I · `i` capture · `w` Pomodoro · `p` PDF · `a` music · `/` keys;
   then tmux: `z` zoom · `s` sessions · `n` next window · `d` detach.
