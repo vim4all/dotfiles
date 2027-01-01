@@ -20,6 +20,7 @@ CLASS = "flow-card"                              # in the i3 config too
 ELSE = 4                                         # "something else", always on this key
 GRACE = 700                                      # ms: a key meant for the window before
 KEYS = {f"{pad}{n}": n for n in range(1, ELSE + 1) for pad in ("", "KP_")}
+FULL = Gdk.WindowState.FULLSCREEN
 HELD = Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.MOD1_MASK | Gdk.ModifierType.MOD4_MASK
 WIDTH = 880
 TALL = 760                                       # px: below this no room for the day's list
@@ -68,6 +69,7 @@ class Card(Gtk.Window):
         self.connect("key-press-event", self.on_key)
         self.connect("delete-event", lambda *_: True)
         self.connect("configure-event", self.on_move)
+        self.connect("window-state-event", self.on_state)
         self.connect("focus-out-event", lambda *_: GLib.timeout_add(300, self.refocus) and False)
         self.connect("map-event", lambda *_: GLib.timeout_add(GRACE, self.on_ready) and False)
         GLib.timeout_add_seconds(30, self.refresh)
@@ -171,13 +173,25 @@ class Card(Gtk.Window):
         _, x, y = self.get_window().get_origin()
         self.place.move(self.frame, at["x"] - x, at["y"] - y)
 
+    def on_state(self, _, ev):
+        """No longer full screen: i3lock, once unlocked, gives the focus back to the window
+        from before it locked, and i3 then puts the card among the tiles."""
+        if ev.changed_mask & FULL and not ev.new_window_state & FULL:
+            self.front()
+
     def refocus(self):
-        if self.choice is None and not self.is_active():
-            subprocess.run(["i3-msg", "-q", f'[class="^{CLASS}$"] focus'], timeout=5)
+        if not self.is_active():
+            self.front()
+
+    def front(self):
+        if self.choice is None:
+            subprocess.run(["i3-msg", "-q", f'[class="^{CLASS}$"] fullscreen enable global, focus'], timeout=5)
 
     def check(self):
         if self.choice is None and self.stale():
             Gtk.main_quit()
+        elif not self.get_window().get_state() & FULL:
+            self.front()
         return True
 
 

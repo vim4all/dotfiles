@@ -28,6 +28,7 @@ import time
 
 from Xlib import X
 from Xlib.ext import xtest
+from Xlib.protocol import event
 
 ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 sys.dont_write_bytecode = True
@@ -182,7 +183,7 @@ class Screen(i3test.Desk):
         os.makedirs(self.home + "/shut")
         self.start()
         for name in ("gamma", "beta", "alpha"):
-            self.window(f"{name}_claude:1:x", "kitty")
+            self.last = self.window(f"{name}_claude:1:x", "kitty")
         self.recorder = lambda: self.mine("flow watch")
 
     def mine(self, what):
@@ -242,6 +243,14 @@ class Screen(i3test.Desk):
                 out.append(n["name"])
         return out
 
+    def unlock(self):
+        """What i3lock does once unlocked: the window from before gets the focus back."""
+        ask = event.ClientMessage(window=self.last, client_type=self.d.intern_atom("_NET_ACTIVE_WINDOW"),
+                                  data=(32, [2, 0, 0, 0, 0]))
+        self.d.screen().root.send_event(ask, event_mask=X.SubstructureRedirectMask | X.SubstructureNotifyMask)
+        self.d.sync()
+        time.sleep(.5)
+
     def awake(self, secs):
         """Somebody is there: a key that does nothing, all the time."""
         end = time.time() + secs
@@ -260,6 +269,8 @@ def test_back():
     desk = Screen(377, card=20)
     try:
         check("back: the card comes after 20 minutes away", desk.comes(), desk.sh("xwininfo", "-root", "-tree"))
+        desk.unlock()
+        check("back: unlocking the screen leaves it in full screen", desk.card() and desk.full() == ["flow"], desk.full())
         passed = []
         for group in (0, 1):
             desk.group(group)
@@ -308,8 +319,8 @@ def test_drift():
         write(desk.home + "/mic", "12 protocol-native.c\n")
         desk.awake(40 * MINUTE)
         check("drift: none during a call", not desk.card())
+        desk.status("alpha", "busy")                          # before the call ends: then it would be due
         os.remove(desk.home + "/mic")
-        desk.status("alpha", "busy")
         desk.awake(40 * MINUTE)
         check("drift: none while its Claude works", not desk.card())
         desk.status("alpha", "waiting")                       # asks for a permission
