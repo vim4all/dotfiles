@@ -115,6 +115,10 @@ fi
 #   ❯  — green on success, red on non-zero exit
 __build_ps1() {
     local exit_code=$?
+    # A program that died can leave mouse reporting on: moving the mouse then types
+    # "35;37;17M" here. Turn it off
+    printf '\e[?1000;1002;1003;1006l'
+
     local reset='\[\033[00m\]'
     local blue='\[\033[38;2;137;180;250m\]'
     local yellow='\[\033[38;2;249;226;175m\]'
