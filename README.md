@@ -305,7 +305,7 @@ and tmux stays off it. The same rules apply on Windows (GlazeWM) and macOS (Aero
 | Key | Action |
 |---|---|
 | `Alt+Backspace` / `+Shift` / `+Ctrl` | notification: close / bring the last one back / close all |
-| `Alt+Shift+X` | lock (also after 10 min idle and on suspend) |
+| `Alt+Shift+X` | lock (also after 10 min idle and on suspend); an open menu is closed first, it would keep the screen open |
 | `Alt+F7` | re-apply monitor layout (after plugging monitors in or out) |
 | `Alt+F8` | Bluetooth menu |
 | `Alt+F9` / `Alt+F10` | unmount / mount Google Drive |
@@ -776,7 +776,7 @@ repo inside WSL, because of the symlinks). kitty reads `linux.conf` or `macos.co
 | `i3status` | `.config/i3status/` | bar blocks |
 | `dunst` | `.config/dunst/` | notifications |
 | `picom` | `.config/picom/` | compositor |
-| `rofi` | `.config/rofi/` | launcher and picker theme |
+| `rofi` | `.config/rofi/`, `.local/bin/rofi` | launcher and picker theme; a wrapper, so an open menu on the desk doesn't block the menus on VNC |
 | `kitty` | `.config/kitty/` | terminal (background 93 % opaque through picom); `linux.conf` / `macos.conf` per OS (Option as Alt on macOS) |
 | `tmux` | `.config/tmux/`, `.tmux.conf` | tmux config, file picker script, `popup-toggle.sh` (`Ctrl+a t` / `w` / `a` open or hide) |
 | `vifm` | `.config/vifm/vifmrc`, `colors/catppuccin-mocha.vifm` | file manager (`Ctrl+a e`); `ZZ` closes it, as in nvim |

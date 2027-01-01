@@ -1,0 +1,4 @@
+#!/bin/sh
+# One lock file per screen. rofi's own is shared by the desk and VNC: a menu left
+# open on one kept every menu on the other from opening.
+exec /usr/bin/rofi -pid "${XDG_RUNTIME_DIR:-/tmp}/rofi$DISPLAY.pid" "$@"
