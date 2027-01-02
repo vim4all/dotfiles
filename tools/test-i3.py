@@ -90,7 +90,9 @@ class Desk:
         shutil.copytree(I3 + "/scripts", self.home + "/.config/i3/scripts")
         write(self.home + "/.config/i3/config", "\n".join(lines) + "\n")
         self.server = subprocess.Popen(
-            ["Xtigervnc", f":{number}", "-rfbport", "-1", "-SecurityTypes", "None", "-geometry", "1600x900"],
+            ["Xtigervnc", f":{number}", "-rfbport", "-1",
+             # newer TigerVNC (26.04) does not start without a port or a socket
+             "-rfbunixpath", self.run_dir + "/vnc.sock", "-SecurityTypes", "None", "-geometry", "1600x900"],
             env=self.env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         until(lambda: os.path.exists(f"/tmp/.X11-unix/X{number}"), 10)
         self.sh("setxkbmap", "us,ua")

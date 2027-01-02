@@ -60,6 +60,8 @@ hide_edge_borders none
 # Super+Space, not Alt+Shift: XKB would flip the layout on every $mod+Shift key
 # /etc/default/keyboard (system/setup.sh) covers the desk X server, but TigerVNC's
 # :1 never reads it, so the layout is also set here for both
+# Ubuntu 26.04 also starts IBus here, which would put its own single layout over this one
+exec --no-startup-id gsettings set org.freedesktop.ibus.general use-system-keyboard-layout true
 exec --no-startup-id setxkbmap us,ua -option -option grp:win_space_toggle
 exec --no-startup-id dex --autostart --environment i3
 exec --no-startup-id ~/.config/i3/scripts/monitors.sh
@@ -105,9 +107,9 @@ set $ws10 "10: sys"
 # enumerate in a different order (LVDS-1 vs LVDS-2, VGA-1-2 vs VGA-1-1).
 # Outputs that aren't present are skipped, so undocked or over VNC
 # everything opens on the one screen.
-set $mon_main   DP-1-1 DP-1-2 DP-1-3 primary
-set $mon_left   VGA-1-1 VGA-1-2 DP-1-1 primary
-set $mon_laptop LVDS-1 LVDS-2 primary
+set $mon_main   DP-1-1 DP-1-2 DP-1-3 DP-1 DP-2 HDMI-1 primary
+set $mon_left   VGA-1-1 VGA-1-2 DP-1-1 HDMI-1 DP-2 primary
+set $mon_laptop LVDS-1 LVDS-2 eDP-1 primary
 workspace $ws1 output $mon_left
 workspace $ws2 output $mon_main
 workspace $ws3 output $mon_laptop

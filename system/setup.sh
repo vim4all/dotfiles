@@ -42,12 +42,12 @@ swapon --show
 
 step "Battery: charge to 80 %, resume below 75 %"
 udevadm control --reload
-B=/sys/class/power_supply/BAT0
-if [ -w "$B/charge_control_end_threshold" ]; then
+for B in /sys/class/power_supply/BAT[0-9]; do
+    [ -w "$B/charge_control_end_threshold" ] || { echo "  ${B##*/}: no charge limit here"; continue; }
     echo 80 >"$B/charge_control_end_threshold"
     echo 75 >"$B/charge_control_start_threshold"
-    echo "  now: $(cat $B/charge_control_start_threshold)-$(cat $B/charge_control_end_threshold) %"
-fi
+    echo "  ${B##*/}: $(cat "$B/charge_control_start_threshold")-$(cat "$B/charge_control_end_threshold") %"
+done
 
 step "Hard disks (not SSDs): bfq scheduler, so a big search doesn't freeze the desktop"
 modprobe bfq || echo "  no bfq in this kernel, the default stays"
@@ -85,13 +85,17 @@ step "Snap: keep 2 revisions"
 snap set system refresh.retain=2
 
 step "Docker: logs max 3 × 10 MB per container"
-dockerd --validate --config-file /etc/docker/daemon.json
-running="$(docker ps -q)"
-systemctl restart docker
-# containers with restart=unless-stopped come back by themselves; start the rest
-# that were running (e.g. an emulator started with plain `docker run`)
-[ -n "$running" ] && docker start $running >/dev/null
-echo "  applies to containers created from now on; recreate running ones to pick it up"
+if command -v dockerd >/dev/null; then
+    dockerd --validate --config-file /etc/docker/daemon.json
+    running="$(docker ps -q)"
+    systemctl restart docker
+    # containers with restart=unless-stopped come back by themselves; start the rest
+    # that were running (e.g. an emulator started with plain `docker run`)
+    [ -n "$running" ] && docker start $running >/dev/null
+    echo "  applies to containers created from now on; recreate running ones to pick it up"
+else
+    echo "  no Docker here, skipped"
+fi
 
 vnc_guard
 

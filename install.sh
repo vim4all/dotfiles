@@ -21,10 +21,12 @@ done
 
 if [ "$DEPS" = 1 ]; then
   sudo apt-get update   # a fresh machine's lists may be stale: "Unable to locate package"
+  # libmpv1 up to 22.04, libmpv2 after
+  mpvlib=libmpv2; apt-cache show libmpv1 >/dev/null 2>&1 && mpvlib=libmpv1
   sudo apt install -y stow git direnv i3 rofi dunst feh picom flameshot xss-lock i3lock \
     network-manager-gnome pulseaudio-utils dex xbacklight autorandr rclone \
     tmux fzf fd-find bat ripgrep vifm xclip x11-utils python3 \
-    cmus cava playerctl libmpv1 mpv zathura poppler-utils ffmpeg python3-mutagen \
+    cmus cava playerctl "$mpvlib" mpv zathura poppler-utils ffmpeg python3-mutagen \
     bear \
     python3-xlib python3-dbus python3-gi gir1.2-gtk-3.0 libnotify-bin btop ipython3 picocom psmisc \
     gnome-terminal tigervnc-standalone-server solaar

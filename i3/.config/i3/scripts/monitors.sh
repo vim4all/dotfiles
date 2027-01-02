@@ -10,11 +10,12 @@ src=$(xrandr --listproviders | awk '/Source Output/ {print $4; exit}')
     xrandr --setprovideroutputsource "$sink" "$src" && sleep 1
 
 out() { xrandr --query | awk -v p="$1" '$2=="connected" && $1 ~ p {print $1; exit}'; }
-LVDS=$(out '^LVDS')
+LVDS=$(out '^(LVDS|eDP)')   # the laptop's own screen
 DP=$(out '^DP')
 VGA=$(out '^VGA')
 
-[ -n "$DP" ] && xrandr --output "$DP" --mode 2560x1440 --left-of "$LVDS"
+[ -n "$DP" ] && { xrandr --output "$DP" --mode 2560x1440 --left-of "$LVDS" ||
+    xrandr --output "$DP" --auto --left-of "$LVDS"; }   # a screen without 1440p
 
 if [ -n "$VGA" ]; then
     xrandr --newmode "1920x1080_dmt" 148.50 1920 2008 2052 2200 1080 1084 1089 1125 +hsync +vsync 2>/dev/null

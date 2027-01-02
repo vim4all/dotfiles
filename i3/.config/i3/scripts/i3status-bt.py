@@ -85,7 +85,8 @@ TEMP_ALERT = 93        # notification when it stays here …
 TEMP_TICKS = 3         # … for this many ticks (short turbo spikes don't count)
 TEMP_AGAIN = 5 * 60    # then again every …
 
-BAT = "/sys/class/power_supply/BAT0"
+# BAT0 on the ThinkPad, BAT1 on the Surface
+BAT = next(iter(sorted(glob.glob("/sys/class/power_supply/BAT*"))), "/sys/class/power_supply/BAT0")
 BAT_LOW = 20           # %: block + notification
 BAT_CRIT = 10          # red, notification that stays, focus mode off
 BAT_SLEEP = 5          # suspend after BAT_GRACE seconds; above UPower's PowerOff (2 %)
