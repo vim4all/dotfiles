@@ -875,6 +875,7 @@ This repo is public, so anything personal lives next to it, not in it:
 | `~/.config/rclone/shared-drive.env` | optional shared Google Drive for `rclone-shared.service`: `SHARED_DRIVE_ID`, `SHARED_MOUNT`, `SHARED_NAME` | you |
 | `~/.config/rclone/rclone.conf` | Google tokens | `rclone config` |
 | `~/.ssh/config.local` | your SSH hosts | `install.sh` (commented template) |
+| `~/.config/kitty/local.conf` | kitty settings for this screen only, e.g. `font_size` | you |
 | `~/.config/solaar/config.json` | per-device mouse settings (serial numbers, button diversion) | Solaar |
 | `~/.vnc/passwd` | VNC password | `vncpasswd` |
 | `~/.claude/.credentials.json`, `~/.claude.json`, history | Claude login and sessions | Claude Code |

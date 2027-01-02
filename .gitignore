@@ -3,6 +3,8 @@
 *.bak.*
 *.bak-*
 __pycache__/
+# kitty settings of this computer only (font size)
+kitty/.config/kitty/local.conf
 *.pyc
 # per-project Claude permissions — machine-local, anywhere in the tree
 **/.claude/settings.local.json

@@ -1,4 +1,7 @@
 #!/bin/sh
 # One lock file per screen. rofi's own is shared by the desk and VNC: a menu left
 # open on one kept every menu on the other from opening.
-exec /usr/bin/rofi -pid "${XDG_RUNTIME_DIR:-/tmp}/rofi$DISPLAY.pid" "$@"
+# Text size: rofi ignores Xft.dpi (~/.Xresources), which kitty and GTK follow, so on a
+# high-resolution screen its menus came out tiny. Without that setting nothing changes.
+dpi=$(xrdb -query 2>/dev/null | awk '$1 == "Xft.dpi:" {print int($2)}')
+exec /usr/bin/rofi -pid "${XDG_RUNTIME_DIR:-/tmp}/rofi$DISPLAY.pid" ${dpi:+-dpi "$dpi"} "$@"
